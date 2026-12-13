@@ -1,6 +1,7 @@
 import { z } from 'zod';
-import { GAME_CONFIG, LEGACY_TOKEN_IDS, STARTING_CASH, TOKEN_IDS, resolveTokenId } from '@deshi/game';
+import { BREAKER_BOARD, GAME_CONFIG, LEGACY_TOKEN_IDS, STARTING_CASH, TOKEN_IDS, resolveTokenId, type BreakerInput } from '@deshi/game';
 import type { GameState } from './game';
+import { breakerGameSchema, breakerSettingsSchema } from './games/breaker/engine';
 import { unoGameSchema } from './games/uno/engine';
 
 const token = z.enum([...TOKEN_IDS, ...LEGACY_TOKEN_IDS]).transform(resolveTokenId);
@@ -8,6 +9,11 @@ const resumeToken = z.string().regex(/^[A-Za-z0-9_-]{43}$/);
 const requestId = z.string().min(8).max(100).regex(/^[\w-]+$/);
 const name = z.string().trim().min(1).max(24).regex(/^[^\p{Cc}\p{Cf}<>]+$/u, 'Use a name without control characters or angle brackets.');
 const code = z.string().trim().toUpperCase().regex(/^[A-Z2-9]{6}$/);
+const gameType = z.enum(['tycoon', 'uno', 'breaker']);
+export const breakerInputSchema: z.ZodType<BreakerInput> = z.object({
+  code, gameId: z.string().uuid(), seq: z.number().int().nonnegative(),
+  x: z.number().min(0).max(BREAKER_BOARD.width), launch: z.boolean(),
+}).strict();
 const startingCashSchema = z.number().int('Use a whole amount of taka.')
   .min(GAME_CONFIG.startingCash.min, `Starting cash must be at least ৳${GAME_CONFIG.startingCash.min}.`)
   .max(GAME_CONFIG.startingCash.max, `Starting cash cannot exceed ৳${GAME_CONFIG.startingCash.max}.`);
@@ -38,13 +44,20 @@ export const commandSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('setStartingCash'), startingCash: startingCashSchema }).strict(),
   z.object({ type: z.literal('start') }).strict(),
   z.object({ type: z.literal('rematch') }).strict(),
+  z.object({ type: z.literal('breakerPause'), paused: z.boolean() }).strict(),
   z.object({ type: z.literal('leave') }).strict(),
   z.object({ type: z.literal('play'), action: actionSchema }).strict(),
   z.object({ type: z.literal('trade'), action: tradeActionSchema }).strict(),
   z.object({ type: z.literal('uno'), action: unoActionSchema }).strict(),
 ]);
-export const createSchema = z.object({ kind: z.enum(['friends', 'practice']), gameType: z.enum(['tycoon', 'uno']).default('tycoon'), name, token, botCount: z.number().int().min(1).max(5).optional(), startingCash: startingCashSchema.optional(), requestId, resumeToken }).strict();
-export const joinSchema = z.object({ code, gameType: z.enum(['tycoon', 'uno']).optional(), name, token, requestId, resumeToken }).strict();
+export const createSchema = z.object({
+  kind: z.enum(['friends', 'practice']), gameType: gameType.default('tycoon'), name, token,
+  botCount: z.number().int().min(1).max(5).optional(), startingCash: startingCashSchema.optional(),
+  breakerSettings: breakerSettingsSchema.optional(), requestId, resumeToken,
+}).strict().refine(input => input.gameType === 'breaker'
+  ? input.botCount === undefined && input.startingCash === undefined
+  : input.breakerSettings === undefined, 'Choose settings for the selected game.');
+export const joinSchema = z.object({ code, gameType: gameType.optional(), name, token, requestId, resumeToken }).strict();
 export const resumeSchema = z.object({ resumeToken }).strict();
 export const roomCommandSchema = z.object({ requestId, expectedRevision: z.number().int().nonnegative(), command: commandSchema }).strict();
 
@@ -91,7 +104,7 @@ export const gameSchema: z.ZodType<GameState> = z.intersection(gameDataSchema, z
 ]));
 
 export const roomSchema = z.object({
-  _id: code, kind: z.enum(['friends', 'practice']), gameType: z.enum(['tycoon', 'uno']).default('tycoon'), revision: z.number().int().nonnegative(), hostId: z.string(),
+  _id: code, kind: z.enum(['friends', 'practice']), gameType: gameType.default('tycoon'), revision: z.number().int().nonnegative(), hostId: z.string(),
   startingCash: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER).default(STARTING_CASH),
   seats: z.array(z.object({
     id: z.string().uuid(), name, color: z.string(), token, kind: z.enum(['human', 'bot']), ready: z.boolean(),
@@ -100,14 +113,28 @@ export const roomSchema = z.object({
   })).max(6),
   game: gameSchema.nullable(),
   unoGame: unoGameSchema.nullable().default(null),
+  breakerSettings: breakerSettingsSchema.optional(),
+  breakerGame: breakerGameSchema.nullable().optional(),
   turnTimer: z.object({ playerId: z.string().uuid(), expiresAt: z.number().int().nonnegative(), durationMs: z.number().int().positive() }).nullable().default(null),
   // Keep legacy room data intact when an existing room is saved.
   chat: z.unknown().optional(),
   requests: z.array(z.object({ playerId: z.string(), requestId: z.string(), revision: z.number().int(), kind: z.enum(['command', 'chat']) })),
   createdAt: z.number(), updatedAt: z.number(), writeId: z.string().default(''),
 }).superRefine((room, context) => {
-  if ((room.gameType === 'uno' && room.game !== null) || (room.gameType === 'tycoon' && room.unoGame !== null)) {
+  if ((room.gameType !== 'tycoon' && room.game) || (room.gameType !== 'uno' && room.unoGame)
+    || (room.gameType !== 'breaker' && (room.breakerGame || room.breakerSettings))) {
     context.addIssue({ code: 'custom', message: 'The saved game does not match its room type.' });
+  }
+  if (room.gameType !== 'breaker') return;
+  const { seats, breakerGame: game, breakerSettings: settings } = room;
+  if (seats.length > (room.kind === 'practice' ? 1 : 3) || seats.some(seat => seat.kind !== 'human')
+    || (game && (game.players.length !== seats.length || game.players.some((player, index) => player.id !== seats[index]?.id)))) {
+    context.addIssue({ code: 'custom', message: 'The saved Brick Breaker game does not match its seats.' });
+  }
+  const rules = game?.settings;
+  if (!settings || (rules && (rules.lives !== settings.lives || rules.speed !== settings.speed || rules.drops !== settings.drops
+    || rules.boosts.length !== settings.boosts.length || rules.boosts.some(boost => !settings.boosts.includes(boost))))) {
+    context.addIssue({ code: 'custom', message: 'The saved Brick Breaker game does not match its room settings.' });
   }
 });
 export type RoomDocument = z.infer<typeof roomSchema>;

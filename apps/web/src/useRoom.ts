@@ -3,7 +3,7 @@ import Pusher from 'pusher-js';
 import { GameConnectionError, readReply } from './response';
 import { GAME_CONFIG, LEGACY_TOKEN_IDS, TOKEN_IDS, resolveTokenId } from '@deshi/game';
 import type {
-  CommandReply, CreateRoom, EnterReply, Failure,
+  BreakerGameView, BreakerInput, BreakerInputReply, BreakerSettings, CommandReply, CreateRoom, EnterReply, Failure,
   GameType, JoinRoom, RealtimeConfig, RoomCommand, RoomView, SavedTokenId, SnapshotReply,
 } from '@deshi/game';
 
@@ -18,10 +18,11 @@ type Controller = {
   create: (input: CreateInput) => Promise<boolean>;
   join: (input: JoinInput) => Promise<boolean>;
   command: (input: RoomCommand) => Promise<boolean>;
+  breakerInput: (x: number, launch: boolean) => Promise<boolean>;
   reconnect: () => void;
 };
 function storageKeys(gameType: GameType) {
-  const prefix = gameType === 'uno' ? 'uno' : 'deshi';
+  const prefix = gameType === 'tycoon' ? 'deshi' : gameType;
   return { resume: `${prefix}.resume`, entry: `${prefix}.pending-entry` };
 }
 
@@ -67,6 +68,8 @@ function savedEntry(gameType: GameType): Entry | null {
       return { kind: 'create', input: { ...common, kind: input.kind,
         ...('botCount' in input && typeof input.botCount === 'number' ? { botCount: input.botCount } : {}),
         ...('startingCash' in input && typeof input.startingCash === 'number' ? { startingCash: input.startingCash } : {}),
+        // Preserve the exact create request on retry. The server validates the settings.
+        ...(gameType === 'breaker' && 'breakerSettings' in input ? { breakerSettings: input.breakerSettings as BreakerSettings } : {}),
       } };
     }
   } catch { /* A damaged receipt is not a valid request to replay. */ }
@@ -123,6 +126,7 @@ export function useRoom(gameType: GameType = 'tycoon') {
     let snapshotBusy = false;
     let snapshotQueued = false;
     let heartbeatQueued = false;
+    let breakerSequence = 0;
     const requests = new Set<AbortController>();
 
     function showError(message: string, kind: RoomError['kind'] = 'action') {
@@ -142,10 +146,10 @@ export function useRoom(gameType: GameType = 'tycoon') {
       return { Authorization: `Bearer ${auth.resumeToken}`, 'X-Connection-Id': auth.connectionId };
     }
 
-    async function request<T>(path: string, body?: object, auth?: Seat): Promise<T> {
+    async function request<T>(path: string, body?: object, auth?: Seat, timeoutMs = 12_000): Promise<T> {
       const abort = new AbortController();
       requests.add(abort);
-      const timeout = window.setTimeout(() => abort.abort(), 12_000);
+      const timeout = window.setTimeout(() => abort.abort(), timeoutMs);
       try {
         const response = await fetch(path, {
           method: body === undefined ? 'GET' : 'POST',
@@ -170,8 +174,13 @@ export function useRoom(gameType: GameType = 'tycoon') {
       }
     }
 
-    function applySnapshot(view: RoomView, playerId = current?.playerId) {
+    function applySnapshot(view: RoomView, playerId = current?.playerId, allowRewind = false) {
       if (!active || !playerId || (current && (current.view.code !== view.code || current.view.revision > view.revision))) return;
+      // A heartbeat can arrive after a newer simulation tick on the same room revision.
+      const live = current?.view.breakerGame;
+      const incoming = view.breakerGame;
+      if (!allowRewind && live && incoming && live.id === incoming.id && live.tick > incoming.tick
+        && current?.view.revision === view.revision) view = { ...view, breakerGame: live };
       current = { playerId, view };
       setSession(current);
       inviteAddress(view.code);
@@ -200,8 +209,7 @@ export function useRoom(gameType: GameType = 'tycoon') {
       if (reply.code === 'INVALID_SESSION' || reply.code === 'SESSION_REPLACED') {
         clearSeat(reply.code === 'SESSION_REPLACED' ? 'replaced' : undefined);
       } else if (reply.view && current && reply.view.code === current.view.code && reply.view.revision >= current.view.revision) {
-        current = { ...current, view: reply.view };
-        setSession(current);
+        applySnapshot(reply.view);
       }
       if (active) showError(reply.message);
     }
@@ -217,11 +225,14 @@ export function useRoom(gameType: GameType = 'tycoon') {
           const renewLease = heartbeatQueued;
           heartbeatQueued = false;
           const auth: Seat = seat;
+          const before = current?.view.breakerGame;
           try {
             const reply = await request<SnapshotReply>(renewLease ? '/api/heartbeat' : '/api/session', renewLease ? {} : undefined, auth);
             if (!active || auth !== seat) continue;
             if (!reply.ok) { failure(reply); continue; }
-            applySnapshot(reply.view, reply.playerId);
+            // A server restart can restore an earlier checkpoint. Accept it if no
+            // newer frame arrived while the snapshot was in flight.
+            applySnapshot(reply.view, reply.playerId, before === current?.view.breakerGame);
             if (subscribed) {
               restoring = false;
               setError((previous) => previous?.kind === 'transport' ? null : previous);
@@ -257,6 +268,13 @@ export function useRoom(gameType: GameType = 'tycoon') {
       channel.bind('room:updated', () => {
         if (auth === seat) void refreshSnapshot();
       });
+      if (gameType === 'breaker') channel.bind('breaker:frame', (frame: BreakerGameView) => {
+        const game = current?.view.breakerGame;
+        if (!active || auth !== seat || !current || !game || game.status !== 'playing' || game.paused
+          || game.id !== frame?.id || frame.tick <= game.tick) return;
+        current = { ...current, view: { ...current.view, breakerGame: frame } };
+        setSession(current);
+      });
       channel.bind('room:closed', (event: unknown) => {
         if (!active || auth !== seat || !event || typeof event !== 'object' || !('reason' in event)) return;
         if (event.reason === 'expired' || event.reason === 'replaced' || event.reason === 'left') clearSeat(event.reason);
@@ -277,6 +295,7 @@ export function useRoom(gameType: GameType = 'tycoon') {
       entry = null;
       clearSavedEntry(gameType);
       seat = { resumeToken: reply.resumeToken, connectionId: reply.connectionId, channel: reply.channel };
+      breakerSequence = 0;
       current = null;
       applySnapshot(reply.view, reply.playerId);
       setError(null);
@@ -413,6 +432,25 @@ export function useRoom(gameType: GameType = 'tycoon') {
         if (input.type === 'leave') clearSeat('left');
         return true;
       }),
+      async breakerInput(x, launch) {
+        const game = current?.view.breakerGame;
+        if (!seat || !current || !game || game.paused || game.status !== 'playing' || !subscribed || restoring) return false;
+        const auth = seat;
+        const input: BreakerInput = { code: current.view.code, gameId: game.id, seq: ++breakerSequence, x, launch };
+        try {
+          const reply = await request<BreakerInputReply>('/api/breaker/input', input, auth, 2000);
+          if (!active || auth !== seat || game.id !== current?.view.breakerGame?.id) return false;
+          if (reply.ok) return true;
+          if (reply.code === 'INACTIVE_SEAT' || reply.code === 'RULE') void refreshSnapshot(true);
+          else failure(reply);
+        } catch (cause) {
+          if (active && auth === seat) {
+            showError(messageOf(cause), 'transport');
+            void refreshSnapshot(true);
+          }
+        }
+        return false;
+      },
       reconnect: () => {
         initialConnection = true;
         apiReachable = false;
@@ -458,6 +496,7 @@ export function useRoom(gameType: GameType = 'tycoon') {
     create: (input: CreateInput) => controller.current?.create(input) ?? Promise.resolve(false),
     join: (input: JoinInput) => controller.current?.join(input) ?? Promise.resolve(false),
     command: (input: RoomCommand) => controller.current?.command(input) ?? Promise.resolve(false),
+    breakerInput: (x: number, launch: boolean) => controller.current?.breakerInput(x, launch) ?? Promise.resolve(false),
     reconnect: () => controller.current?.reconnect(),
     clearError: () => setError(null),
   };

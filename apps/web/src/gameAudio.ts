@@ -5,6 +5,13 @@ type Cue = { wave: OscillatorType; volume: number; glide: number; tones: readonl
 type ActiveTone = { oscillator: OscillatorNode; gain: GainNode };
 
 const CUES = {
+  paddle: { wave: 'triangle', volume: 0.027, glide: 1.45, tones: [{ frequency: 250, at: 0, duration: 0.06 }] },
+  brick: { wave: 'square', volume: 0.008, glide: 1.18, tones: [{ frequency: 640, at: 0, duration: 0.045 }] },
+  boost: { wave: 'triangle', volume: 0.028, glide: 1.1, tones: [
+    { frequency: 659, at: 0, duration: 0.06 },
+    { frequency: 988, at: 0.06, duration: 0.06 },
+    { frequency: 1318, at: 0.12, duration: 0.08 },
+  ] },
   roll: { wave: 'triangle', volume: 0.025, glide: 0.35, tones: [
     { frequency: 180, at: 0, duration: 0.055 },
     { frequency: 240, at: 0.055, duration: 0.055 },
@@ -58,7 +65,7 @@ const CUES = {
     { frequency: 329.63, at: 0.14, duration: 0.18 },
     { frequency: 261.63, at: 0.28, duration: 0.24 },
   ] },
-} satisfies Record<GameSound, Cue>;
+} satisfies Record<GameSound | 'paddle' | 'brick' | 'boost', Cue>;
 
 export class GameAudio {
   private context: AudioContext | null = null;
@@ -72,7 +79,7 @@ export class GameAudio {
     } catch { /* Audio is optional when the browser cannot open an output device. */ }
   }
 
-  play(sound: GameSound): void {
+  play(sound: keyof typeof CUES): void {
     const context = this.context;
     if (!context || context.state !== 'running') return;
     this.stop();

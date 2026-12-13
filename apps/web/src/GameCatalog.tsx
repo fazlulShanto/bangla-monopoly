@@ -1,24 +1,37 @@
 import { ArrowRight, Dices, UsersRound } from 'lucide-react';
 import { UnoShowcase } from './games/uno/UnoCards';
+import { BreakerShowcase } from './games/breaker/BreakerArt';
 import './game-catalog.css';
 import './games/uno/uno.css';
 
 const games = [{
+  id: 'tycoon',
   name: 'Deshi Tycoon',
   href: '/games/deshi-tycoon',
-  image: '/locations/dhaka.jpg',
+  art: <img src="/locations/dhaka.jpg" alt="" />,
   edition: 'Bangladesh edition',
   players: '2–6 players',
   genre: 'Board game',
   description: 'Buy landmarks, make deals, and build your empire across Bangladesh.',
 }, {
+  id: 'uno',
   name: 'UNO',
   href: '/games/uno',
-  image: null,
+  art: <UnoShowcase />,
   edition: 'The colorful classic',
   players: '2–6 players',
   genre: 'Card game',
   description: 'Match colors, turn the tables, and race your friends to the very last card.',
+}, {
+  id: 'breaker',
+  name: 'Brick Breaker',
+  href: '/games/brick-breaker',
+  art: <BreakerShowcase compact />,
+  isNew: true,
+  edition: 'Five-level arcade race',
+  players: '1–3 players',
+  genre: 'Arcade race',
+  description: 'Smash bricks, catch power-ups, and race your friends through five levels.',
 }];
 
 export default function GameCatalog() {
@@ -37,8 +50,11 @@ export default function GameCatalog() {
       <section className="catalog-games" aria-labelledby="games-title">
         <div className="catalog-section-heading"><div><h2 id="games-title">Pick your game</h2><p>Choose a game to get your table started.</p></div><span>{games.length} {games.length === 1 ? 'game' : 'games'} available</span></div>
         <div className="catalog-grid">
-          {games.map((game) => <a className="game-card" href={game.href} key={game.href}>
-            <div className={`game-card-art${game.name === 'UNO' ? ' game-card-art-uno' : ''}`}>{game.image ? <img src={game.image} alt="" /> : <UnoShowcase />}<span>{game.edition}</span></div>
+          {games.map((game) => <a className={`game-card game-card--${game.id}`} href={game.href} key={game.id}>
+            <div className={`game-card-art game-card-art-${game.id}`}>
+              {game.art}<span>{game.edition}</span>
+              {game.isNew && <span className="bb-catalog-new">NEW</span>}
+            </div>
             <div className="game-card-content">
               <div className="game-card-meta"><span><UsersRound size={15} />{game.players}</span><span>{game.genre}</span></div>
               <h3>{game.name}</h3>

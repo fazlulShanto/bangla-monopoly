@@ -4,12 +4,13 @@ import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import Pusher from 'pusher-js';
 import { z } from 'zod';
-import type { CommandReply, EnterReply, Failure, RoomCommand, RoomView, SnapshotReply } from '@deshi/game';
+import { BREAKER_LEVELS } from '@deshi/game';
+import type { BreakerGameView, BreakerInputReply, CommandReply, EnterReply, Failure, RoomCommand, RoomView, SnapshotReply } from '@deshi/game';
 
 export type Running = { url: string; stop(): Promise<void> };
 export type StartServer = () => Promise<Running>;
 type Entered = Extract<EnterReply, { ok: true }>;
-type Peer = { entry: Entered; view: RoomView; pusher: Pusher; hintCount: number; replaced: boolean };
+type Peer = { entry: Entered; view: RoomView; pusher: Pusher; hintCount: number; replaced: boolean; frame?: BreakerGameView };
 const authResponseSchema = z.object({ auth: z.string() });
 const configSchema = z.object({ key: z.string().min(1), url: z.string().url().optional() });
 const hintSchema = z.object({ revision: z.number().int().nonnegative() }).strict();
@@ -57,6 +58,9 @@ export async function runRealtimeSmoke(startServer: StartServer): Promise<{ code
     channel.bind('pusher:subscription_succeeded', () => { subscribed = true; });
     channel.bind('pusher:subscription_error', () => { subscriptionFailed = true; });
     channel.bind('room:updated', (raw: unknown) => { hintSchema.parse(raw); peer.hintCount += 1; void refresh(peer).catch(() => undefined); });
+    channel.bind('breaker:frame', (frame: BreakerGameView) => {
+      if (!peer.frame || peer.frame.tick < frame.tick) peer.frame = frame;
+    });
     channel.bind('room:closed', (raw: unknown) => { const message = closedSchema.parse(raw); peer.replaced = message.reason === 'replaced'; });
     await waitUntil(() => { if (subscriptionFailed) throw new Error('Private channel subscription failed'); return subscribed; }, 'private Pusher subscription');
     await refresh(peer);
@@ -67,6 +71,41 @@ export async function runRealtimeSmoke(startServer: StartServer): Promise<{ code
     if (result.ok) peer.view = result.view;
     else if (result.view) peer.view = result.view;
     return result;
+  }
+  async function race() {
+    const player = (name: string) => ({ name, gameType: 'breaker', token: 'tiger', requestId: randomUUID(), resumeToken: token() });
+    const host = await connect(entered(await post<EnterReply>('/api/rooms', {
+      ...player('Asha'), kind: 'friends', breakerSettings: { lives: 3, speed: 'classic', drops: 'frequent', boosts: ['fireball'] },
+    })));
+    const code = host.view.code;
+    const racers = [host];
+    for (const name of ['Bashir', 'Chaya']) {
+      const guest = await connect(entered(await post<EnterReply>('/api/rooms/join', { ...player(name), code })));
+      successful(await command(guest, { type: 'ready', ready: true }));
+      racers.push(guest);
+    }
+    await waitUntil(() => host.view.seats.length === 3 && host.view.seats.every(seat => seat.ready), 'three ready racers');
+    const started = successful(await command(host, { type: 'start' }));
+    const gameId = started.view.breakerGame?.id;
+    assert(gameId);
+    const positions = [70, 180, 290];
+    await Promise.all(racers.map(async (racer, i) => {
+      successful(await post<BreakerInputReply>('/api/breaker/input', {
+        code, gameId, seq: 1, x: positions[i], launch: false,
+      }, racer.entry));
+    }));
+    const initialBrickCount = BREAKER_LEVELS[0].rows.join('').replaceAll('0', '').length;
+    await waitUntil(() => racers.every(({ frame }) => frame?.id === gameId && frame.players.length === 3
+      && frame.players.every((p, i) => p.paddleX === positions[i] && p.score > 0 && p.bricks.filter(Boolean).length < initialBrickCount)),
+      'paddles and scores on all three boards');
+    for (const racer of racers) {
+      assert.deepEqual(racer.view.breakerSettings?.boosts, ['fireball']);
+      assert(!JSON.stringify(racer.frame).includes('resumeHash'));
+    }
+    const resumeToken = racers[1].entry.resumeToken;
+    const resumed = await connect(entered(await post<EnterReply>('/api/session/resume', { resumeToken })));
+    await waitUntil(() => racers[1].replaced && resumed.frame?.id === gameId, 'live Brick Breaker reconnect');
+    assert((resumed.frame?.players[1].score ?? 0) > 0, 'A resumed board keeps its score');
   }
   try {
     const createRequest = { kind: 'friends', name: 'Asha', token: 'tiger', startingCash: 3000, requestId: randomUUID(), resumeToken: token() };
@@ -149,8 +188,9 @@ export async function runRealtimeSmoke(startServer: StartServer): Promise<{ code
     const revoked = await post<EnterReply>('/api/session/resume', { resumeToken: joined.resumeToken });
     assert(!revoked.ok && revoked.code === 'INVALID_SESSION', 'Leave revokes the resume credential');
     assert(host.hintCount > 0 && friend.hintCount > 0 && hostAgain.hintCount > 0, 'Soketi delivered real private revision hints');
+    await race();
     assert((await fetch(`${server.url}/api/health`)).ok, 'Mongo and Soketi health are ready');
-    return { code: created.view.code, checks: ['real Pusher private subscriptions', 'revision-only hints', 'HTTP actor binding', 'channel authorization', 'host/ready gates', 'shared money and dice', 'out-of-turn trade offers', 'atomic accepted trade balances', 'pending trade persistence', 'accepted trade replay protection', 'stale refresh', 'durable entry and command receipts', 'Mongo process restart', 'resume generation replacement', 'forfeit/winner', 'credential revocation', 'Mongo and Soketi health'] };
+    return { code: created.view.code, checks: ['real Pusher private subscriptions', 'revision-only hints', 'HTTP actor binding', 'channel authorization', 'host/ready gates', 'shared money and dice', 'out-of-turn trade offers', 'atomic accepted trade balances', 'pending trade persistence', 'accepted trade replay protection', 'stale refresh', 'durable entry and command receipts', 'Mongo process restart', 'resume generation replacement', 'forfeit/winner', 'credential revocation', 'three live Brick Breaker boards', 'Brick Breaker reconnect', 'Mongo and Soketi health'] };
   } finally { for (const peer of peers) peer.pusher.disconnect(); await server.stop(); }
 }
 

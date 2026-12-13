@@ -22,6 +22,17 @@
 .game-card-art-uno { background: #27354c; }
 .game-card-art-uno .uno-showcase { height: 230px; margin: 0 auto; transform: translateY(20px) scale(.92); transition: transform 300ms ease; }
 .game-card:hover .game-card-art-uno .uno-showcase { transform: translateY(15px) scale(.96); }
+.game-card--breaker { border-color: #453960; background: #211c35; }
+.game-card--breaker:hover { border-color: #ad94ff; }
+.game-card-art-breaker { background: radial-gradient(ellipse at 50% 52%, #25204c 0, #101025 70%); }
+.game-card-art-breaker::after { content: ''; position: absolute; inset: 0; pointer-events: none; background: repeating-linear-gradient(0deg, transparent 0 3px, #0b0b200d 3px 4px); }
+.game-card-art-breaker .bb-showcase { display: block; width: 100%; height: 100%; transform: translateY(14px) scale(1.09); transition: transform 300ms ease; }
+.game-card--breaker:hover .bb-showcase { transform: translateY(10px) scale(1.12); }
+.game-card-art-breaker > span { z-index: 1; border: 1px solid #72558f55; background: #211530; color: #dfc9f4; font-size: 10px; }
+.game-card-art-breaker > .bb-catalog-new { left: auto; right: 16px; padding: 6px 7px; border-color: #ffda6855; border-radius: 3px; background: #352b25; color: #ffda68; font: 700 9px/1 'Space Grotesk', sans-serif; letter-spacing: .1em; transform: rotate(4deg); }
+.game-card--breaker .game-card-meta { color: #b7a6d1; }
+.game-card--breaker .game-card-content p { color: #c4bad6; }
+.game-card--breaker .game-card-action { color: #68f4ff; }
 .game-card-content { padding: 22px; display: flex; flex: 1; flex-direction: column; align-items: flex-start; }
 .game-card-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; color: #b3c5c2; font-size: 12px; }
 .game-card-meta > span { display: inline-flex; align-items: center; gap: 6px; }
@@ -46,5 +57,5 @@
   .catalog-footer { padding: 20px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .game-card, .game-card-art img, .game-card-action svg, .game-card-art-uno .uno-showcase { transition: none; }
+  .game-card, .game-card-art img, .game-card-action svg, .game-card-art-uno .uno-showcase, .game-card-art-breaker .bb-showcase { transition: none; }
 }

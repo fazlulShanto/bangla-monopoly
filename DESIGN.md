@@ -121,3 +121,11 @@ Card faces use white rims, dark inset borders, and a large light diamond behind 
 Playable cards lift slightly and gain mint outlines. Hover or keyboard focus lifts an available card farther above its neighbors. Opponents show card backs and actual card counts. Current players receive a pale outline around their label. Color names accompany swatches and Wild choices.
 
 Recent moves opens the newest five events, newest first. The latest event also appears below the local hand. The table's base colors, responsive layout, and artwork live in separate UNO stylesheets.
+
+## Brick Breaker visual direction
+
+Use a pixel wordmark, bright beveled bricks, a cyan paddle, and a different dusk skyline for each level. Keep the ball and falling power-ups bright against the sky. Match each power-up's icon and color across room setup, play, and the rules. Reduce motion by removing trails and brick particles when requested.
+
+On desktop, show each player’s live board side by side. Put the local player in the middle of a three-player race. Mark their board with a cyan border and a visible **YOU** label. In solo play, show the level, available power-ups, and controls alongside the board.
+
+On narrow portrait screens, put the opponents’ live previews and scores above the local board. Let players drag on the playfield or the strip below it so they can see the paddle under their finger.

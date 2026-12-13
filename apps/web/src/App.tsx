@@ -12,8 +12,9 @@ import LocationArt, { locationArtwork } from './LocationArt';
 import Players from './Players';
 import PropertyBuildings from './PropertyBuildings';
 import GameCatalog from './GameCatalog';
-import { isTycoonPage, isUnoPage } from './navigation';
+import { isBreakerPage, isTycoonPage, isUnoPage } from './navigation';
 import UnoGame from './games/uno/UnoGame';
+import BreakerGame from './games/breaker/BreakerGame';
 import { BangladeshFlag, Modal, money, Spinner, TileIcon } from './ui';
 import { useRoom } from './useRoom';
 import { useGameSounds } from './useGameSounds';
@@ -59,6 +60,7 @@ function TileDetails({ tile, room, playerId, disabled, pending, onAction, onClos
 }
 
 export default function App() {
+  if (isBreakerPage(window.location)) return <BreakerGame />;
   return isUnoPage(window.location) ? <UnoGame /> : isTycoonPage(window.location) ? <TycoonGame /> : <GameCatalog />;
 }
 

@@ -1,17 +1,30 @@
 import { createHash, randomInt, randomUUID } from 'node:crypto';
-import type { CommandReply, CreateRoom, EnterReply, Failure, JoinRoom, RoomCommand, RoomView, SnapshotReply, TokenId } from '@deshi/game';
-import { GAME_CONFIG, STARTING_CASH, TOKENS } from '@deshi/game';
+import type { BreakerGameView, BreakerInput, BreakerInputReply, CommandReply, CreateRoom, EnterReply, Failure, JoinRoom, RoomCommand, RoomView, SnapshotReply, TokenId } from '@deshi/game';
+import { DEFAULT_BREAKER_SETTINGS, GAME_CONFIG, STARTING_CASH, TOKENS } from '@deshi/game';
 import { z } from 'zod';
 import { applyAction, applyTradeAction, chooseBotAction, chooseBotTradeAction, createGame, gameView, RuleError, type GameState } from './game';
 import { roomCommandSchema, type PrivateSeat, type RoomDocument } from './schema';
 import { StorageConflict, type RoomStore } from './store';
+import { breakerGameView, controlBreaker, createBreakerGame, resignBreaker, stepBreaker } from './games/breaker/engine';
 import { applyUnoAction, chooseUnoBotAction, createUnoGame, unoGameView } from './games/uno/engine';
 
 export type Credentials = { resumeToken: string; connectionId: string };
-export type RoomEvent = { event: 'room:updated'; data: { revision: number } } | { event: 'room:closed'; data: { reason: 'expired' | 'replaced' | 'left' } };
+export type RoomEvent = { event: 'room:updated'; data: { revision: number } }
+  | { event: 'room:closed'; data: { reason: 'expired' | 'replaced' | 'left' } }
+  | { event: 'breaker:frame'; data: BreakerGameView };
 export interface RoomPublisher { publish(channels: string[], message: RoomEvent): Promise<void> }
 type Session = { room: RoomDocument; seat: PrivateSeat };
-type Lease = { code: string; connectionId: string; expires: number };
+type Lease = { code: string; connectionId: string; expires: number; breaker?: { gameId: string; seq: number } };
+type BreakerClock = {
+  timer: ReturnType<typeof setInterval>;
+  lastStep: number;
+  lastSave: number;
+  busy: boolean;
+  publishing: number;
+  waitingPaddle?: number;
+};
+const FRAME_MS = 50;
+const CHECKPOINT_MS = 2000;
 const COLORS = ['#de714a', '#458e9a', '#8c75b7', '#5a966d', '#c29336', '#c5648b'];
 const BOT_NAMES = ['Shapla', 'Bengal Bot', 'Meghna', 'Padma', 'Jamuna'];
 const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -31,6 +44,8 @@ export class RoomService {
   private readonly leases = new Map<string, Lease>();
   private readonly timers = new Map<string, ReturnType<typeof setTimeout>>();
   private readonly automationFailures = new Map<string, number>();
+  private readonly breakerClocks = new Map<string, BreakerClock>();
+  private readonly breakerWrites = new Map<string, Promise<void>>();
   private readonly leaseTimer: ReturnType<typeof setInterval>;
   private closing = false;
 
@@ -79,9 +94,19 @@ export class RoomService {
   private async touch(room: RoomDocument, seat: PrivateSeat): Promise<void> {
     const wasActive = this.active(seat);
     if (!seat.connectionId) throw new SessionError('SESSION_REPLACED');
-    this.leases.set(seat.id, { code: room._id, connectionId: seat.connectionId, expires: Date.now() + this.leaseDuration });
+    const lease = this.leases.get(seat.id);
+    const expires = Date.now() + this.leaseDuration;
+    if (lease?.connectionId === seat.connectionId) lease.expires = expires;
+    else this.leases.set(seat.id, { code: room._id, connectionId: seat.connectionId, expires });
     if (!wasActive) await this.broadcast(room);
     this.schedule(room);
+  }
+
+  private authenticatedSeat(room: RoomDocument, hash: string, connectionId: string): PrivateSeat {
+    const seat = room.seats.find(candidate => candidate.resumeHash === hash && !candidate.left);
+    if (!seat) throw new SessionError('INVALID_SESSION');
+    if (!connectionId || seat.connectionId !== connectionId) throw new SessionError('SESSION_REPLACED');
+    return seat;
   }
 
   private async withSeat<T>(credentials: Credentials, operation: (session: Session) => Promise<T>): Promise<T | Failure> {
@@ -93,9 +118,7 @@ export class RoomService {
       if (!found) throw new SessionError('INVALID_SESSION');
       return await this.queued(found._id, async () => {
         const room = await this.room(found._id);
-        const seat = room.seats.find(candidate => candidate.resumeHash === hash && !candidate.left);
-        if (!seat) throw new SessionError('INVALID_SESSION');
-        if (!credentials.connectionId || seat.connectionId !== credentials.connectionId) throw new SessionError('SESSION_REPLACED');
+        const seat = this.authenticatedSeat(room, hash, credentials.connectionId);
         session = { room, seat };
         return operation(session);
       });
@@ -106,6 +129,7 @@ export class RoomService {
   }
 
   private newSeat(room: RoomDocument, input: { name: string; token: TokenId; kind: 'human' | 'bot'; resumeHash: string | null; ready: boolean; entryRequestId?: string; entryKind?: 'create' | 'join' }): PrivateSeat {
+    if (room.gameType === 'breaker' && room.seats.length >= 3) throw new RuleError('This room already has three players.');
     if (room.seats.length >= 6) throw new RuleError('This room already has six players.');
     if (room.seats.some(seat => seat.token === input.token)) throw new RuleError('That token is taken. Choose another token.');
     const color = COLORS.find(candidate => !room.seats.some(seat => seat.color === candidate)) ?? '#de714a';
@@ -113,6 +137,7 @@ export class RoomService {
   }
 
   private addBot(room: RoomDocument): void {
+    if (room.gameType === 'breaker') throw new RuleError('Brick Breaker is for human players only.');
     const token = TOKENS.find(candidate => !room.seats.some(seat => seat.token === candidate.id));
     if (!token) throw new RuleError('This room already has six players.');
     const name = BOT_NAMES.find(candidate => !room.seats.some(seat => seat.name === candidate)) ?? 'Bot';
@@ -130,7 +155,8 @@ export class RoomService {
     const found = await this.store.findSession(hashToken(input.resumeToken));
     if (!found) return null;
     return this.queued(found._id, async () => {
-      const room = await this.room(found._id, true);
+      // A running board may have advanced since the last durable checkpoint.
+      const room = await this.room(found._id, found.gameType !== 'breaker');
       const seat = room.seats.find(candidate => candidate.resumeHash === hashToken(input.resumeToken) && !candidate.left);
       if (!seat || seat.entryRequestId !== input.requestId || seat.entryKind !== kind || ('code' in input && room._id !== input.code)) throw new RuleError('This entry credential already belongs to another request.');
       if (input.gameType !== undefined && input.gameType !== room.gameType) throw new RuleError('That invite code belongs to a different game.');
@@ -145,11 +171,18 @@ export class RoomService {
         if (recovered) return recovered;
         const now = Date.now();
         const room: RoomDocument = { _id: roomCode(), kind: input.kind, gameType: input.gameType ?? 'tycoon', revision: 0, hostId: '', startingCash: input.startingCash ?? STARTING_CASH, seats: [], game: null, unoGame: null, turnTimer: null, requests: [], createdAt: now, updatedAt: now, writeId: '' };
+        if (room.gameType === 'breaker') {
+          if (input.botCount !== undefined) throw new RuleError('Brick Breaker is for human players only.');
+          room.breakerSettings = structuredClone(input.breakerSettings ?? DEFAULT_BREAKER_SETTINGS);
+          room.breakerGame = null;
+        }
         const host = this.newSeat(room, { ...input, kind: 'human', resumeHash: hashToken(input.resumeToken), ready: true, entryRequestId: input.requestId, entryKind: 'create' });
         room.seats.push(host);
         room.hostId = host.id;
         if (input.kind === 'practice') {
-          for (let index = 0; index < (input.botCount ?? 3); index += 1) this.addBot(room);
+          if (room.gameType !== 'breaker') {
+            for (let index = 0; index < (input.botCount ?? 3); index += 1) this.addBot(room);
+          }
           this.startGame(room);
         }
         const saved = await this.commit(room, null);
@@ -167,7 +200,7 @@ export class RoomService {
           const current = await this.room(input.code);
           if (input.gameType !== undefined && input.gameType !== current.gameType) throw new RuleError('That invite code belongs to a different game.');
           if (current.kind !== 'friends') throw new RuleError('Practice games are private. Create a friends room to invite someone.');
-          if (current.game || current.unoGame) throw new RuleError('This game has already started. You can only rejoin with your saved seat.');
+          if (current.game || current.unoGame || current.breakerGame) throw new RuleError('This game has already started. You can only rejoin with your saved seat.');
           const token = current.seats.some(seat => seat.token === input.token)
             ? TOKENS.find(candidate => !current.seats.some(seat => seat.token === candidate.id))?.id
             : input.token;
@@ -218,6 +251,29 @@ export class RoomService {
     return this.withSeat(credentials, async ({ seat }) => ({ ok: true, channel: channel(seat) }));
   }
 
+  async breakerInput(credentials: Credentials, input: BreakerInput): Promise<BreakerInputReply> {
+    try {
+      if (!/^[A-Za-z0-9_-]{43}$/.test(credentials.resumeToken)) throw new SessionError('INVALID_SESSION');
+      const hash = hashToken(credentials.resumeToken);
+      return await this.queued<BreakerInputReply>(input.code, async () => {
+        // A heartbeat restores the cached room and lease after a server restart.
+        const room = this.rooms.get(input.code);
+        const seat = room && this.authenticatedSeat(room, hash, credentials.connectionId);
+        const lease = seat && this.leases.get(seat.id);
+        if (!room || !seat || !lease || !this.active(seat)) {
+          return { ok: false, code: 'INACTIVE_SEAT', message: 'Reconnect to the room to move the paddle.' };
+        }
+        const game = room.breakerGame;
+        if (!game || game.id !== input.gameId) throw new RuleError('This round is no longer active.');
+        if (lease.breaker?.gameId === game.id && lease.breaker.seq >= input.seq) return { ok: true };
+        controlBreaker(game, seat.id, input.x, input.launch);
+        lease.breaker = { gameId: game.id, seq: input.seq };
+        lease.expires = Date.now() + this.leaseDuration;
+        return { ok: true };
+      });
+    } catch (error) { return this.failure(error); }
+  }
+
   async command(credentials: Credentials, input: z.infer<typeof roomCommandSchema>): Promise<CommandReply> {
     return this.withSeat(credentials, async ({ room, seat }) => {
       let current: RoomDocument;
@@ -246,7 +302,8 @@ export class RoomService {
 
   private applyCommand(room: RoomDocument, actor: PrivateSeat, command: RoomCommand): void {
     if (command.type === 'leave') {
-      if (room.game || room.unoGame) {
+      if (room.game || room.unoGame || room.breakerGame) {
+        if (room.breakerGame?.status === 'playing') resignBreaker(room.breakerGame, actor.id);
         if (room.game?.status === 'playing' && room.game.players.find(player => player.id === actor.id)?.status === 'active') room.game = applyAction(room.game, actor.id, { type: 'resign' });
         if (room.unoGame?.status === 'playing' && room.unoGame.players.find(player => player.id === actor.id)?.status === 'active') room.unoGame = applyUnoAction(room.unoGame, actor.id, { type: 'resign' });
         actor.left = true;
@@ -273,15 +330,26 @@ export class RoomService {
       room.unoGame = applyUnoAction(room.unoGame, actor.id, command.action);
       return;
     }
+    if (command.type === 'breakerPause') {
+      if (room.breakerGame?.status !== 'playing' || room.seats.length !== 1) throw new RuleError('Only a solo Brick Breaker game can be paused.');
+      room.breakerGame.paused = command.paused;
+      return;
+    }
     if (command.type === 'rematch') {
       if (actor.id !== room.hostId) throw new RuleError('Only the host can manage this room.');
-      if (room.gameType !== 'uno' || room.unoGame?.status !== 'finished') throw new RuleError('Finish the UNO game before starting a rematch.');
-      room.unoGame = null;
+      if (room.gameType === 'breaker') {
+        if (room.breakerGame?.status !== 'finished') throw new RuleError('Finish the round before starting a rematch.');
+        if (room.kind === 'practice') { this.startGame(room); return; }
+        room.breakerGame = null;
+      } else {
+        if (room.gameType !== 'uno' || room.unoGame?.status !== 'finished') throw new RuleError('Finish the UNO game before starting a rematch.');
+        room.unoGame = null;
+      }
       room.seats = room.seats.filter(seat => !seat.left);
       for (const seat of room.seats) seat.ready = seat.kind === 'bot' || seat.id === room.hostId;
       return;
     }
-    if (room.game || room.unoGame) throw new RuleError('The lobby is closed because the game has started.');
+    if (room.game || room.unoGame || room.breakerGame) throw new RuleError('The lobby is closed because the game has started.');
     if (command.type === 'ready') { actor.ready = command.ready; return; }
     if (actor.id !== room.hostId) throw new RuleError('Only the host can manage this room.');
     switch (command.type) {
@@ -297,7 +365,7 @@ export class RoomService {
         break;
       }
       case 'start':
-        if (room.seats.length < 2) throw new RuleError('Invite a friend or add a bot first.');
+        if (room.gameType !== 'breaker' && room.seats.length < 2) throw new RuleError('Invite a friend or add a bot first.');
         if (room.seats.some(seat => seat.kind === 'human' && (!seat.ready || !this.active(seat)))) throw new RuleError('Every human player must be connected and ready.');
         this.startGame(room);
         break;
@@ -306,17 +374,25 @@ export class RoomService {
 
   private startGame(room: RoomDocument): void {
     const seed = randomInt(1, 0x100000000);
-    if (room.gameType === 'uno') room.unoGame = createUnoGame({ players: room.seats, seed });
+    if (room.gameType === 'breaker') room.breakerGame = createBreakerGame(room.seats, room.breakerSettings ?? DEFAULT_BREAKER_SETTINGS, seed);
+    else if (room.gameType === 'uno') room.unoGame = createUnoGame({ players: room.seats, seed });
     else room.game = createGame({ players: room.seats, seed, startingCash: room.startingCash });
   }
 
   async disconnect(credentials: Credentials): Promise<SnapshotReply> {
     return this.withSeat(credentials, async ({ room, seat }) => {
       this.leases.delete(seat.id);
-      await this.broadcast(room);
-      this.schedule(room);
+      await this.presenceChanged(room);
       return { ok: true, playerId: seat.id, view: this.view(room, seat.id), channel: channel(seat) };
     });
+  }
+
+  private async presenceChanged(room: RoomDocument): Promise<void> {
+    this.schedule(room);
+    if (room.breakerGame?.status === 'playing' && !room.breakerGame.paused && !this.breakerClocks.has(room._id)) {
+      await this.checkpointBreaker(room);
+    }
+    await this.broadcast(room);
   }
 
   private async commit(next: RoomDocument, previousRevision: number | null): Promise<RoomDocument> {
@@ -326,9 +402,11 @@ export class RoomService {
     next.writeId = randomUUID();
     try { await this.store.save(next, previousRevision); }
     catch (error) {
+      const live = this.rooms.get(next._id);
       this.rooms.delete(next._id);
       const saved = await this.store.get(next._id);
-      if (saved) this.rooms.set(saved._id, saved);
+      // Keep physics progress when the failed command left the durable revision untouched.
+      if (saved) this.rooms.set(saved._id, live?.breakerGame && live.writeId === saved.writeId ? live : saved);
       if (saved?.writeId === next.writeId) return saved;
       throw error;
     }
@@ -341,6 +419,10 @@ export class RoomService {
       seats: room.seats.map(seat => ({ id: seat.id, name: seat.name, color: seat.color, token: seat.token, kind: seat.kind, ready: seat.ready, connected: this.active(seat) })),
       game: room.game ? gameView(room.game, playerId) : null,
       unoGame: room.unoGame ? unoGameView(room.unoGame, playerId) : null,
+      ...(room.gameType === 'breaker' ? {
+        breakerSettings: room.breakerSettings,
+        breakerGame: room.breakerGame ? breakerGameView(room.breakerGame) : null,
+      } : {}),
       turnTimer: room.turnTimer, serverTime: Date.now() };
   }
 
@@ -399,6 +481,7 @@ export class RoomService {
   }
 
   private schedule(room: RoomDocument): void {
+    if (room.gameType === 'breaker') { this.scheduleBreaker(room); return; }
     const previous = this.timers.get(room._id);
     if (previous) clearTimeout(previous);
     this.timers.delete(room._id);
@@ -409,6 +492,92 @@ export class RoomService {
     const turnWait = room.turnTimer ? Math.max(0, room.turnTimer.expiresAt - Date.now()) : Infinity;
     const delay = Math.min(botWait, turnWait);
     if (Number.isFinite(delay)) this.setAutomationTimer(room._id, delay);
+  }
+
+  private scheduleBreaker(room: RoomDocument): void {
+    const code = room._id;
+    const previous = this.breakerClocks.get(code);
+    if (this.closing || room.breakerGame?.status !== 'playing' || room.breakerGame.paused || !room.seats.some(seat => this.active(seat))) {
+      if (previous) clearInterval(previous.timer);
+      this.breakerClocks.delete(code);
+      return;
+    }
+    if (previous) return;
+
+    const now = performance.now();
+    const clock: BreakerClock = {
+      lastStep: now, lastSave: now, busy: false, publishing: 0,
+      timer: setInterval(() => {
+        // Keep at most one frame in the room queue while a lifecycle command is saving.
+        if (clock.busy) return;
+        clock.busy = true;
+        void this.queued(code, () => this.advanceBreaker(code, clock))
+          .catch(async error => {
+            console.error(JSON.stringify({ event: 'breaker_step_failed', code, error: error instanceof Error ? error.name : 'UnknownError' }));
+            await Bun.sleep(500);
+          })
+          .finally(() => { clock.busy = false; });
+      }, FRAME_MS),
+    };
+    clock.timer.unref();
+    this.breakerClocks.set(code, clock);
+  }
+
+  private async advanceBreaker(code: string, clock: BreakerClock): Promise<void> {
+    if (this.closing || this.breakerClocks.get(code) !== clock) return;
+    const room = await this.room(code);
+    if (room.breakerGame?.status !== 'playing' || room.breakerGame.paused) {
+      // Recovery may have reloaded a successful write whose acknowledgment was lost.
+      this.schedule(room);
+      await this.broadcast(room);
+      return;
+    }
+    const channels = room.seats.filter(seat => this.active(seat)).map(channel);
+    if (!channels.length) return;
+    const now = performance.now();
+    const elapsed = Math.min(200, now - clock.lastStep);
+    clock.lastStep = now;
+    const solo = room.breakerGame.players.length === 1;
+    const waiting = solo && room.breakerGame.players[0].serveMs === 0;
+    // A manual serve can wait indefinitely. Keep time current without streaming a still board.
+    if (waiting && room.breakerGame.players[0].paddleX === clock.waitingPaddle) return;
+    // Keep the previous frame available for retry until the final result is durable.
+    const game = structuredClone(room.breakerGame);
+    stepBreaker(game, elapsed);
+    if (game.status === 'finished') {
+      const saved = await this.commit({ ...room, breakerGame: game }, room.revision);
+      this.schedule(saved);
+      await this.broadcast(saved);
+      return;
+    }
+    room.breakerGame = game;
+    const readyToServe = solo && game.players[0].serveMs === 0;
+    if (clock.publishing < 4) {
+      clock.waitingPaddle = readyToServe ? game.players[0].paddleX : undefined;
+      clock.publishing++;
+      void this.publish(channels, { event: 'breaker:frame', data: breakerGameView(game) })
+        .finally(() => { clock.publishing--; });
+    }
+    if ((!waiting && readyToServe) || (now - clock.lastSave >= CHECKPOINT_MS && !this.breakerWrites.has(code))) {
+      clock.lastSave = now;
+      void this.checkpointBreaker(room);
+    }
+  }
+
+  // A checkpoint keeps the command revision. A newer command always wins the store's
+  // revision check, even when this background write arrives after that command.
+  private async checkpointBreaker(room: RoomDocument): Promise<void> {
+    const code = room._id;
+    const snapshot = structuredClone(room);
+    snapshot.updatedAt = Date.now();
+    const previous = this.breakerWrites.get(code) ?? Promise.resolve();
+    const saving = previous.then(() => this.store.save(snapshot, snapshot.revision)).catch(error => {
+      if (error instanceof StorageConflict && this.rooms.get(code)?.revision !== snapshot.revision) return;
+      console.error(JSON.stringify({ event: 'breaker_checkpoint_failed', code, error: error instanceof Error ? error.name : 'UnknownError' }));
+    });
+    this.breakerWrites.set(code, saving);
+    await saving;
+    if (this.breakerWrites.get(code) === saving) this.breakerWrites.delete(code);
   }
 
   private setAutomationTimer(code: string, delay: number, reload = false): void {
@@ -474,7 +643,7 @@ export class RoomService {
     const codes = new Set<string>();
     for (const [playerId, lease] of this.leases) if (lease.expires <= Date.now()) { this.leases.delete(playerId); codes.add(lease.code); }
     for (const code of codes) {
-      try { await this.queued(code, async () => { const room = await this.room(code); await this.broadcast(room); this.schedule(room); }); }
+      try { await this.queued(code, async () => this.presenceChanged(await this.room(code))); }
       catch (error) { console.error(JSON.stringify({ event: 'presence_refresh_failed', code, error: error instanceof Error ? error.name : 'UnknownError' })); }
     }
   }
@@ -484,6 +653,13 @@ export class RoomService {
     clearInterval(this.leaseTimer);
     for (const timer of this.timers.values()) clearTimeout(timer);
     this.timers.clear();
+    for (const clock of this.breakerClocks.values()) clearInterval(clock.timer);
     await Promise.all(this.queues.values());
+    for (const code of this.breakerClocks.keys()) {
+      const room = this.rooms.get(code);
+      if (room?.breakerGame) void this.checkpointBreaker(room);
+    }
+    this.breakerClocks.clear();
+    await Promise.all(this.breakerWrites.values());
   }
 }

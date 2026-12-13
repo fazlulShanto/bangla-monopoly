@@ -7,3 +7,7 @@ export function isTycoonPage(location: Pick<Location, 'pathname' | 'search'>): b
 export function isUnoPage(location: Pick<Location, 'pathname'>): boolean {
   return location.pathname.replace(/\/+$/, '') === '/games/uno';
 }
+
+export function isBreakerPage(location: Pick<Location, 'pathname'>): boolean {
+  return location.pathname.replace(/\/+$/, '') === '/games/brick-breaker';
+}

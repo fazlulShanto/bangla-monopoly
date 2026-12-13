@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import type { Failure } from '@deshi/game';
 import { z } from 'zod';
 import { RoomService, type Credentials } from './rooms';
-import { createSchema, joinSchema, resumeSchema, roomCommandSchema } from './schema';
+import { breakerInputSchema, createSchema, joinSchema, resumeSchema, roomCommandSchema } from './schema';
 import { configuredRealtime, type RealtimeGateway } from './realtime';
 import { MemoryRoomStore, MongoRoomStore, type RoomStore } from './store';
 
@@ -59,11 +59,11 @@ export async function createApp(options: { store: RoomStore; realtime?: Realtime
   const realtime = options.realtime ?? configuredRealtime();
   const rooms = new RoomService(options.store, realtime, options.botDelay);
   const rates = new Map<string, { count: number; start: number }>();
-  function consume(request: Request, address: string, lane: 'entry' | 'command'): boolean {
+  function consume(request: Request, address: string, lane: 'entry' | 'command' | 'breaker'): boolean {
     const key = `${lane}:${lane === 'entry' ? address : createHash('sha256').update(request.headers.get('authorization') ?? address).digest('hex')}`;
     const now = Date.now();
-    const duration = 60_000;
-    const limit = lane === 'entry' ? 120 : 240;
+    const duration = lane === 'breaker' ? 1000 : 60_000;
+    const limit = lane === 'breaker' ? 90 : lane === 'entry' ? 120 : 240;
     let rate = rates.get(key);
     if (!rate || now - rate.start >= duration) { rate = { count: 0, start: now }; rates.set(key, rate); }
     rate.count += 1;
@@ -86,13 +86,15 @@ export async function createApp(options: { store: RoomStore; realtime?: Realtime
           if (request.method !== 'POST') return json({ ok: false, code: 'NOT_FOUND', message: 'Endpoint not found.' } satisfies Failure, 404);
           const length = Number(request.headers.get('content-length') ?? 0);
           if (length > 16_384) return json(invalidInput('The request is too large.'), 413);
-          const lane = url.pathname === '/api/rooms' || url.pathname === '/api/rooms/join' || url.pathname === '/api/session/resume' ? 'entry' : 'command';
+          const entry = url.pathname === '/api/rooms' || url.pathname === '/api/rooms/join' || url.pathname === '/api/session/resume';
+          const lane = entry ? 'entry' : url.pathname === '/api/breaker/input' ? 'breaker' : 'command';
           if (!consume(request, currentServer.requestIP(request)?.address ?? 'unknown', lane)) return reply({ ok: false, code: 'RATE_LIMIT', message: 'A little too fast. Try again in a moment.' } satisfies Failure);
           switch (url.pathname) {
             case '/api/rooms': return reply(await rooms.create(await body(request, createSchema)));
             case '/api/rooms/join': return reply(await rooms.join(await body(request, joinSchema)));
             case '/api/session/resume': return reply(await rooms.resume((await body(request, resumeSchema)).resumeToken));
             case '/api/commands': return reply(await rooms.command(credentials(request), await body(request, roomCommandSchema)));
+            case '/api/breaker/input': return reply(await rooms.breakerInput(credentials(request), await body(request, breakerInputSchema)));
             case '/api/heartbeat': await body(request, emptySchema); return reply(await rooms.snapshot(credentials(request), true));
             case '/api/disconnect': await body(request, emptySchema); return reply(await rooms.disconnect(credentials(request)));
             case '/api/pusher/auth': {

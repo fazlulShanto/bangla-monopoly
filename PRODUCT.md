@@ -12,14 +12,16 @@ React with TypeScript for the frontend. Bun handles HTTP game commands. Self-hos
 Friends who want to play games together online.
 
 ## Product purpose
-Choose Deshi Tycoon or UNO from the home screen, then open its game-specific lobby. Both games provide private rooms and live updates. A practice game is a secondary action.
+Choose Deshi Tycoon, UNO, or Brick Breaker from the home screen, then open its game-specific lobby. All games provide private rooms and live updates. Brick Breaker also offers direct solo play.
 
 ## Capabilities and constraints
 The board uses Bangladesh cities, airports, and landmarks. Mymensingh is the first property after Go. Dhaka is the most expensive property. Chittagong is next, followed by Cox's Bazar. Kuakata Sea Beach is the vacation square. Use taka for game money. Hosts choose starting cash before play; practice games use the same setting. Keep adjustable game values in the shared `GAME_CONFIG` const object.
 
 UNO lives at `/games/uno` and supports two to six players, including bots. Practice supports one human and one to five bots. Each player starts with seven cards from a 108-card deck. Match colors or values, use action and Wild cards, and call or catch UNO. Each game is one round; the first empty hand wins. Draw cards do not stack, and the server rejects Wild +4 when the player holds the current color. There are no challenges. The host can return the room to its lobby for a rematch.
 
-The backend owns both games' rules. UNO hands stay private in personalized snapshots. Both games share the authenticated HTTP, Soketi, Redis, and MongoDB services. Separate browser session credentials preserve each game's seat when switching between games. Keep shared game and HTTP types in `packages/game`.
+Brick Breaker lives at `/games/brick-breaker`. One to three people play simultaneously on independent boards. Hosts choose lives, speed, drop rate, and power-ups before creating a room. Clear five levels or compete for the highest score if all players run out of lives. Mouse sensitivity stays in the browser.
+
+The backend owns all game rules. UNO hands stay private in personalized snapshots. All games share the authenticated HTTP, Soketi, Redis, and MongoDB services. Separate browser session credentials preserve each game's seat when switching between games. Keep shared game and HTTP types in `packages/game`.
 
 The user requested polished visuals and animation. RichUp.io is a reference for the board game format. This is a new game, with its own identity.
 

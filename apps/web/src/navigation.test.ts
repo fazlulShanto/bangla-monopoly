@@ -1,9 +1,18 @@
 import { describe, expect, test } from 'bun:test';
-import { isTycoonPage, isUnoPage } from './navigation';
+import { isBreakerPage, isTycoonPage, isUnoPage } from './navigation';
 
 describe('game navigation', () => {
   test('opens the game catalogue at the home address', () => {
     expect(isTycoonPage(new URL('https://example.test/'))).toBe(false);
+  });
+
+  test('routes Brick Breaker and its private invites separately', () => {
+    const invite = new URL('https://example.test/games/brick-breaker/?room=ABCDEF');
+    expect(isBreakerPage(invite)).toBe(true);
+    expect(isBreakerPage(new URL('https://example.test/games/brick-breaker'))).toBe(true);
+    expect(isTycoonPage(invite)).toBe(false);
+    expect(isUnoPage(invite)).toBe(false);
+    expect(isBreakerPage(new URL('https://example.test/?room=ABCDEF'))).toBe(false);
   });
 
   test('opens Deshi Tycoon from its own address or an existing invite', () => {

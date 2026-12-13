@@ -1,6 +1,6 @@
 # Deshi Tycoon
 
-Deshi Tycoon and UNO for game nights with friends. Choose a game, create a private room, and share its link. Both games support two to six players. Add bots to fill empty seats or start a practice game.
+Choose Deshi Tycoon, UNO, or Brick Breaker for game night. Create a private room and share its link. Deshi Tycoon and UNO support two to six players, including bots. Brick Breaker supports solo play and races for up to three people.
 
 The forty-space board uses Bangladesh cities, airports, and landmarks. Mymensingh is the first property after Go. Dhaka is the most expensive property at ৳450, followed by Chittagong at ৳400 and Cox's Bazar at ৳350. Kuakata Sea Beach is the vacation square. Game money uses taka.
 
@@ -15,13 +15,13 @@ docker compose up -d soketi
 bun run dev
 ```
 
-Open [the game catalogue](http://localhost:5173) and choose Deshi Tycoon or [UNO](http://localhost:5173/games/uno). Room invite links open the correct game's lobby directly. The frontend runs directly under Vite on port 5173. Bun handles the game API on port 3001. Soketi runs in Docker on port 6001. Vite forwards API requests to Bun and Pusher WebSocket connections to Soketi.
+Open [the game catalogue](http://localhost:5173) and choose [Deshi Tycoon](http://localhost:5173/games/deshi-tycoon), [UNO](http://localhost:5173/games/uno), or [Brick Breaker](http://localhost:5173/games/brick-breaker). Room invite links open the correct game's lobby directly. The frontend runs directly under Vite on port 5173. Bun handles the game API on port 3001. Soketi runs in Docker on port 6001. Vite forwards API requests to Bun and Pusher WebSocket connections to Soketi.
 
 `bun run setup` generates missing Soketi app credentials in `.env`. It preserves existing settings and does not print the generated values.
 
 Use one Bun backend for each `MONGO_DB`. Before switching from the full Docker stack to development, run `docker compose stop app gateway`. Soketi can keep running.
 
-Create a room and copy the invitation. A friend enters a name, chooses a token, and joins. For Deshi Tycoon, the host chooses starting cash and can change it in the lobby. Each human marks themselves ready. The host starts the game. For play across different computers, use an address that reaches your server or the VPS deployment below.
+Create a room and copy the invitation. A friend enters a name and joins. Brick Breaker assigns avatars automatically. For Deshi Tycoon, the host chooses starting cash and can change it in the lobby. Each human marks themselves ready. The host starts the game. For play across different computers, use an address that reaches your server or the VPS deployment below.
 
 ## Check the game
 
@@ -32,7 +32,7 @@ bun run build
 bun run test:realtime
 ```
 
-The realtime check requires the running Soketi service and your MongoDB connection. It starts its own backend processes and uses real Pusher private subscriptions. A separate `deshi_tycoon_smoke_*` database holds the test game. The check restarts the backend and verifies saved seats, balances, positions, dice, authorization, and duplicate request handling. It does not change existing game rooms. This smoke check covers Deshi Tycoon; Bun tests cover UNO rules and room behavior.
+The realtime check requires the running Soketi service and your MongoDB connection. It starts its own backend processes and uses real Pusher private subscriptions. A separate `deshi_tycoon_smoke_*` database holds the test games. The check restarts the backend and verifies saved seats, balances, positions, dice, authorization, and duplicate request handling. It also verifies three live Brick Breaker boards and reconnecting during a race. It does not change existing game rooms.
 
 ## Deploy on Dokploy
 
@@ -67,7 +67,7 @@ Caddy requests the certificate and forwards HTTP to Bun and WebSocket traffic to
 
 ## Turn timeout
 
-Both games give the current human player 30 seconds to make a move. A valid move restarts the countdown for their next decision. The server stores and enforces the deadline; refreshing, reconnecting, and other players' moves do not extend it. Change `GAME_CONFIG.turnTimeoutMs` in `packages/game/src/config.ts` to adjust the default.
+Deshi Tycoon and UNO give the current human player 30 seconds to make a move. A valid move restarts the countdown for their next decision. The server stores and enforces the deadline. Refreshing, reconnecting, and other players' moves do not extend it. Change `GAME_CONFIG.turnTimeoutMs` in `packages/game/src/config.ts` to adjust the default.
 
 When time runs out, UNO draws one card and passes, or passes if the player already drew. Deshi Tycoon completes the inactive player's turn by rolling, declining purchases, and ending the turn, including extra rolls from doubles. The server applies normal rent, taxes, and jail rules. It does not buy properties or build for the inactive player. Automatic moves pause when all human players disconnect; a returning player resumes the saved game with its original deadline.
 
@@ -106,15 +106,30 @@ Each player receives seven cards from a 108-card deck. The first discard is a nu
 
 The server owns the deck, hands, legal moves, and turn order. Each player receives only their own cards; opponents see card counts and card backs. UNO shares the existing authenticated HTTP API, Soketi updates, and MongoDB storage. Each game keeps a separate browser session credential, so switching games preserves its seat.
 
+## Brick Breaker
+
+Open `/games/brick-breaker`. Choose 3, 5, or 7 lives, ball speed, drop frequency, and the allowed power-ups. **Play solo** uses those settings immediately. **Create private room** lets the host invite up to two friends. Each guest marks themselves ready before the host starts the race.
+
+- Click or tap your board to launch in solo play. Press **P** to pause or resume. Multiplayer serves start on a shared countdown. Players have independent boards and see each other's progress live.
+- Move your mouse or drag on the board or the strip below it. Click the board for mouse lock and press **Esc** to release it. You can also use **A/D**, **←/→**, and **Space** to serve.
+- Open **Controls** to change mouse sensitivity from 25% to 250%. The browser saves it in local storage under `breaker.sensitivity`. The server receives only paddle positions and launch requests for gameplay. Solo play also uses the server.
+- Catch drops to split the ball, mirror or widen the paddle, or send a fireball through bricks. Striped bricks take two normal hits. A life ends when the last ball drops.
+- Clear a wall to advance and earn a life, up to nine. The first player to clear all five levels wins. If everyone runs out of lives, score decides the race. Ties go to the highest level, then the most bricks cleared on that level. Equal runs draw.
+
+The server advances collisions in 1/120-second steps and sends live board updates up to 20 times per second. It saves progress every two seconds during play and on pause, disconnect of the last player, and completion. Movement packets use the authenticated `/api/breaker/input` endpoint. They carry a round ID and sequence number so late packets cannot undo newer movement.
+
 ## Repository
 
 - `apps/web/src/games/uno` contains the UNO screens, table, hand, players, rules, card artwork, and local CSS.
+- `apps/web/src/games/breaker` contains the Brick Breaker lobby, live boards, canvas renderer, controls, and sound effects.
+- `apps/server/src/games/breaker` contains the simulation, scoring, power-ups, and game and room tests.
+- `packages/game/src/breaker` contains the shared board layout, levels, settings, and network types.
 - `apps/web/src` contains the Deshi Tycoon interface and shared navigation, room client, UI components, and preference helpers.
 - `apps/server/src/games/uno/engine.ts` contains the UNO rules and bot decisions. Its engine and room tests live beside it.
 - `apps/server/src` contains the shared HTTP server, room coordinator, realtime publisher, MongoDB store, and Deshi Tycoon rules.
 - `packages/game/src/uno/index.ts` contains shared UNO card, action, and game view types.
 - `packages/game/src/index.ts` contains the board and shared HTTP contracts. `packages/game/src/config.ts` contains the Deshi Tycoon game values.
 
-The server controls dice, balances, ownership, cards, and legal actions. Authenticated HTTP requests carry commands and personalized game snapshots. Private Pusher channels carry revision hints. MongoDB saves game state, request receipts, and hashed reconnect credentials. The browser saves its private credential before creating a seat. A refresh can restore that seat. Invitation links contain the room code and never the resume token.
+The server controls dice, balances, ownership, cards, ball physics, and legal actions. Authenticated HTTP requests carry commands and personalized game snapshots. Private Pusher channels carry revision hints and, during a Brick Breaker game, public board data in `breaker:frame` events. MongoDB saves game state, request receipts, and hashed reconnect credentials. The browser saves its private credential before creating a seat. A refresh can restore that seat. Invitation links contain the room code and never the resume token.
 
 The frontend uses [React](https://react.dev/) and [Vite](https://vite.dev/guide/). Realtime uses self-hosted [Soketi](https://github.com/soketi/soketi) with the [Pusher protocol](https://pusher.com/docs/channels/using_channels/private-channels/).
