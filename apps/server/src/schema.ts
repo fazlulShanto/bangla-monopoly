@@ -13,6 +13,7 @@ const gameType = z.enum(['tycoon', 'uno', 'breaker']);
 export const breakerInputSchema: z.ZodType<BreakerInput> = z.object({
   code, gameId: z.string().uuid(), seq: z.number().int().nonnegative(),
   x: z.number().min(0).max(BREAKER_BOARD.width), launch: z.boolean(),
+  seenTick: z.number().int().nonnegative().optional(),
 }).strict();
 const startingCashSchema = z.number().int('Use a whole amount of taka.')
   .min(GAME_CONFIG.startingCash.min, `Starting cash must be at least ৳${GAME_CONFIG.startingCash.min}.`)

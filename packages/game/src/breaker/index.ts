@@ -78,7 +78,12 @@ export function breakerBrickPosition(index: number) {
   };
 }
 
-export type BreakerBall = { id: number; x: number; y: number; vx: number; vy: number };
+export type BreakerBall = {
+  id: number; x: number; y: number; vx: number; vy: number;
+  /** Where the falling ball reached paddle height, while a move can still be in flight. */
+  paddleCrossing?: { tick: number; x: number };
+};
+
 export type BreakerDrop = { id: number; boost: BreakerBoost; x: number; y: number };
 export type BreakerPlayerView = {
   id: string;
@@ -107,4 +112,12 @@ export type BreakerGameView = {
   players: BreakerPlayerView[];
   winnerId: string | null;
 };
-export type BreakerInput = { code: string; gameId: string; seq: number; x: number; launch: boolean };
+export type BreakerInput = { code: string; gameId: string; seq: number; x: number; launch: boolean; seenTick?: number };
+
+/** Center of the paddle covering this point, including the mirrored paddle. */
+export function breakerPaddleAt(ballX: number, paddleX: number, player: Pick<BreakerPlayerView, 'paddleWidth' | 'twinX'>) {
+  const reach = player.paddleWidth / 2 + BREAKER_BOARD.radius;
+  if (Math.abs(ballX - paddleX) <= reach) return paddleX;
+  const twin = BREAKER_BOARD.width - paddleX;
+  return player.twinX !== null && Math.abs(ballX - twin) <= reach ? twin : null;
+}

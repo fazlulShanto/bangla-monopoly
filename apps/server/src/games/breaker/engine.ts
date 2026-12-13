@@ -1,5 +1,5 @@
 import {
-  BREAKER_BOARD, BREAKER_BOOSTS, BREAKER_LEVELS, breakerBrickPosition,
+  BREAKER_BOARD, BREAKER_BOOSTS, BREAKER_LEVELS, breakerBrickPosition, breakerPaddleAt,
   type BreakerBall, type BreakerBoost, type BreakerGameView, type BreakerPlayerView, type BreakerSettings,
 } from '@deshi/game';
 import { z } from 'zod';
@@ -15,6 +15,9 @@ const EPSILON = 0.000001;
 const SEPARATION = 0.01;
 const WIDE_WIDTH = Math.round(BREAKER_BOARD.paddleWidth * 1.55);
 const { width: WIDTH, height: HEIGHT, radius: RADIUS, paddleY: PADDLE_Y } = BREAKER_BOARD;
+const CONTACT_Y = PADDLE_Y - RADIUS;
+const PADDLE_BOTTOM = PADDLE_Y + BREAKER_BOARD.paddleHeight;
+const INPUT_GRACE_TICKS = Math.round(100 / STEP_MS);
 
 export const breakerSettingsSchema = z.object({
   lives: z.union([z.literal(3), z.literal(5), z.literal(7)]),
@@ -30,6 +33,9 @@ const ballSchema = z.object({
   y: z.number().min(-RADIUS).max(HEIGHT + RADIUS * 2),
   vx: z.number().min(-1000).max(1000),
   vy: z.number().min(-1000).max(1000),
+  paddleCrossing: z.object({
+    tick: z.number().int().nonnegative(), x: z.number().min(0).max(WIDTH),
+  }).strict().optional(),
 }).strict();
 const dropSchema = z.object({
   id: z.number().int().positive(), boost: z.enum(BREAKER_BOOSTS),
@@ -184,13 +190,33 @@ function launch(game: BreakerState, player: BreakerPlayer): void {
   player.serveMs = null;
 }
 
-export function controlBreaker(game: BreakerState, playerId: string, x: number, shouldLaunch: boolean): void {
+function bounceOffPaddle(game: BreakerState, player: BreakerPlayer, ball: BreakerBall, center: number): void {
+  delete ball.paddleCrossing;
+  player.combo = 0;
+  player.paddleHits += 1;
+  const offset = clamp((ball.x - center) / (player.paddleWidth / 2), -1, 1);
+  const angle = offset * Math.PI * 0.36;
+  setVelocity(ball, targetSpeed(game, player), Math.sin(angle), -Math.cos(angle));
+  ball.y = CONTACT_Y;
+}
+
+export function controlBreaker(game: BreakerState, playerId: string, x: number, shouldLaunch: boolean, seenTick?: number): void {
   const player = playerIn(game, playerId);
   if (!Number.isFinite(x)) throw new RuleError('The paddle position must be a finite number.');
   if (game.status !== 'playing' || game.paused || player.status !== 'active') return;
   player.paddleX = clamp(x, player.paddleWidth / 2, WIDTH - player.paddleWidth / 2);
   updatePaddles(player);
   if (shouldLaunch && player.serveMs === 0) launch(game, player);
+  // A move can arrive after the server stepped past the frame the player saw.
+  // Only the server's recorded crossing can turn that move into a return.
+  for (const ball of player.balls) {
+    const crossing = ball.paddleCrossing;
+    if (!crossing || ball.vy <= 0 || seenTick === undefined || seenTick >= crossing.tick) continue;
+    const center = breakerPaddleAt(crossing.x, player.paddleX, player);
+    if (center === null) continue;
+    ball.x = crossing.x;
+    bounceOffPaddle(game, player, ball, center);
+  }
 }
 
 function finishIfNeeded(game: BreakerState): void {
@@ -325,11 +351,16 @@ function nextCollision(player: BreakerPlayer, ball: BreakerBall, remaining: numb
   if (ball.vx < 0) offer({ time: (RADIUS - ball.x) / ball.vx, nx: 1, ny: 0, kind: 'wall' });
   if (ball.vx > 0) offer({ time: (WIDTH - RADIUS - ball.x) / ball.vx, nx: -1, ny: 0, kind: 'wall' });
   if (ball.vy < 0) offer({ time: (RADIUS - ball.y) / ball.vy, nx: 0, ny: 1, kind: 'wall' });
-  if (ball.vy > 0 && ball.y <= PADDLE_Y - RADIUS + SEPARATION) {
-    const time = (PADDLE_Y - RADIUS - ball.y) / ball.vy;
-    const impactX = ball.x + ball.vx * time;
+  if (ball.vy > 0 && ball.y <= PADDLE_BOTTOM && ball.y + ball.vy * remaining >= CONTACT_Y) {
+    // A falling ball can enter from the top, clip the side or already overlap
+    // after the player moved the paddle between simulation steps.
+    const reach = player.paddleWidth / 2 + RADIUS;
     for (const center of [player.paddleX, player.twinX]) {
-      if (center !== null && Math.abs(impactX - center) <= player.paddleWidth / 2 + RADIUS * 0.75) {
+      if (center === null) continue;
+      let time = Math.max(0, (CONTACT_Y - ball.y) / ball.vy);
+      if (ball.vx > 0) time = Math.max(time, (center - reach - ball.x) / ball.vx);
+      if (ball.vx < 0) time = Math.max(time, (center + reach - ball.x) / ball.vx);
+      if (ball.y + ball.vy * time <= PADDLE_BOTTOM && Math.abs(ball.x + ball.vx * time - center) <= reach + EPSILON) {
         offer({ time, nx: 0, ny: -1, kind: 'paddle', paddleX: center });
       }
     }
@@ -344,18 +375,19 @@ function nextCollision(player: BreakerPlayer, ball: BreakerBall, remaining: numb
 }
 
 function moveBall(game: BreakerState, player: BreakerPlayer, ball: BreakerBall): boolean {
+  if (ball.paddleCrossing && game.tick - ball.paddleCrossing.tick >= INPUT_GRACE_TICKS) delete ball.paddleCrossing;
   let remaining = STEP_SECONDS;
   for (let collisionCount = 0; remaining > EPSILON && collisionCount < 16; collisionCount += 1) {
     const collision = nextCollision(player, ball, remaining);
-    if (!collision) {
-      ball.x += ball.vx * remaining;
-      ball.y += ball.vy * remaining;
-      remaining = 0;
-      break;
+    const travel = collision?.time ?? remaining;
+    if (ball.vy > 0 && ball.y <= CONTACT_Y && ball.y + ball.vy * travel >= CONTACT_Y
+      && collision?.kind !== 'paddle' && !ball.paddleCrossing) {
+      ball.paddleCrossing = { tick: game.tick, x: ball.x + ball.vx * (CONTACT_Y - ball.y) / ball.vy };
     }
-    ball.x += ball.vx * collision.time;
-    ball.y += ball.vy * collision.time;
-    remaining -= collision.time;
+    ball.x += ball.vx * travel;
+    ball.y += ball.vy * travel;
+    if (!collision) break;
+    remaining -= travel;
     if (collision.kind === 'brick' && collision.brick !== undefined) {
       const timeMs = (game.tick - 1) * STEP_MS + (STEP_SECONDS - remaining) * 1000;
       if (hitBrick(game, player, collision.brick, timeMs)) return true;
@@ -365,12 +397,7 @@ function moveBall(game: BreakerState, player: BreakerPlayer, ball: BreakerBall):
       if (collision.ny) ball.y = collision.ny < 0 ? position.y - RADIUS : position.y + BREAKER_BOARD.brickHeight + RADIUS;
     }
     if (collision.kind === 'paddle') {
-      player.combo = 0;
-      player.paddleHits += 1;
-      const offset = clamp((ball.x - (collision.paddleX ?? player.paddleX)) / (player.paddleWidth / 2), -1, 1);
-      const angle = offset * Math.PI * 0.36;
-      setVelocity(ball, targetSpeed(game, player), Math.sin(angle), -Math.cos(angle));
-      ball.y = PADDLE_Y - RADIUS;
+      bounceOffPaddle(game, player, ball, collision.paddleX ?? player.paddleX);
     } else {
       if (collision.nx) ball.vx *= -1;
       if (collision.ny) ball.vy *= -1;
@@ -470,7 +497,8 @@ export function breakerGameView(game: BreakerState): BreakerGameView {
     id: game.id, status: game.status, paused: game.paused, tick: game.tick, winnerId: game.winnerId,
     players: game.players.map((player): BreakerPlayerView => ({
       id: player.id, level: player.level, lives: player.lives, score: player.score, combo: player.combo, status: player.status,
-      serveMs: player.serveMs, bricks: [...player.bricks], balls: player.balls.map(ball => ({ ...ball })),
+      serveMs: player.serveMs, bricks: [...player.bricks],
+      balls: player.balls.map(ball => ball.paddleCrossing ? { ...ball, paddleCrossing: { ...ball.paddleCrossing } } : { ...ball }),
       drops: player.drops.map(drop => ({ ...drop })), paddleX: player.paddleX, paddleWidth: player.paddleWidth,
       twinX: player.twinX, fireballMs: player.fireballMs, twinMs: player.twinMs, wideMs: player.wideMs,
     })),

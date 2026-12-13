@@ -388,10 +388,11 @@ test('HTTP validates room settings, authenticates input and rate-limits it separ
     expect(roomSchema.safeParse({ ...saved, seats: [] }).success).toBe(false);
     expect(roomSchema.safeParse({ ...saved, breakerSettings: DEFAULT_BREAKER_SETTINGS }).success).toBe(false);
     const auth = credentials(entry);
-    const packet = move(entry, 1, 132, true);
+    const packet = { ...move(entry, 1, 132, true), seenTick: entry.view.breakerGame!.tick };
     expect((await post('breaker/input', packet)).status).toBe(401);
     expect((await post('breaker/input', packet, { ...auth, connectionId: randomUUID() })).status).toBe(409);
-    for (const invalid of [{ x: -1 }, { x: 361 }, { seq: -1 }, { seq: 0.5 }, { gameId: 'x' }, { code: 'z' }, { launch: 1 }, { playerId: randomUUID() }, { score: 999 }]) {
+    for (const invalid of [{ x: -1 }, { x: 361 }, { seq: -1 }, { seq: 0.5 }, { seenTick: -1 }, { seenTick: 1.5 },
+      { gameId: 'x' }, { code: 'z' }, { launch: 1 }, { playerId: randomUUID() }, { score: 999 }]) {
       const result = await post('breaker/input', { ...packet, ...invalid }, auth);
       expect(result.status).toBe(400);
       expect(await result.json()).toMatchObject({ code: 'INVALID_INPUT' });

@@ -308,7 +308,7 @@ export default function BreakerArena({ client, game, sensitivity, mouseLock, men
   const finished = game.status === 'finished';
   const active = !finished && !menuOpen && client.connection === 'online';
   const boosts = view.breakerSettings?.boosts ?? [];
-  const options = { player: me, sensitivity, mouseLock, send: client.breakerInput, togglePause };
+  const options = { player: me, tick: game.tick, sensitivity, mouseLock, send: client.breakerInput, togglePause };
   return (
     <div className="bb-arena" data-count={players.length}>
       <div className="bb-rack">

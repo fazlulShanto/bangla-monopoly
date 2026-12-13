@@ -168,6 +168,78 @@ describe('Brick Breaker controls and clock', () => {
 });
 
 describe('Brick Breaker physics and scoring', () => {
+  test('a paddle move one frame behind the ball still saves the life', () => {
+    const state = game();
+    const board = player(state);
+    flying(state, { x: 80, y: BREAKER_BOARD.paddleY - BREAKER_BOARD.radius - 2, vx: 0, vy: 260 });
+    const shown = breakerGameView(state).players[0]!.balls[0]!;
+    stepBreaker(state, 50);
+    controlBreaker(state, board.id, shown.x, false);
+    stepBreaker(state, 250);
+    expect(board.lives).toBe(5);
+    expect(board.paddleHits).toBe(1);
+    expect(board.balls[0]!.vy).toBeLessThan(0);
+  });
+
+  test('a fast return uses the point the player saw, even after a wall bounce and a checkpoint', () => {
+    const state = game(2);
+    flying(state, { x: 348, y: 431, vx: 340, vy: 340 });
+    const shown = breakerGameView(state);
+    stepBreaker(state, 100);
+    const restored = breakerGameSchema.parse(structuredClone(state));
+    const board = player(restored);
+    expect(board.balls[0]!.vy).toBePositive();
+    // On the displayed frame the ball lands near the right tip of the paddle.
+    // It has since bounced off the wall and passed below the paddle.
+    controlBreaker(restored, board.id, 310, false, shown.tick);
+    stepBreaker(restored, 150);
+    expect(board.lives).toBe(5);
+    expect(board.paddleHits).toBe(1);
+    expect(board.balls[0]!.vy).toBeNegative();
+    expect(Math.abs(board.balls[0]!.vx)).toBeGreaterThan(200);
+    expect(player(restored, 'b').paddleHits).toBe(0);
+  });
+
+  test('a missed ball cannot be rescued after seeing it pass or by replaying a stale frame', () => {
+    for (const delay of [100, 150]) {
+      const state = game();
+      flying(state, { x: 80, y: 431, vx: 0, vy: 260 });
+      stepBreaker(state, delay);
+      const seenTick = delay === 100 ? state.tick : 0;
+      controlBreaker(state, 'a', 80, false, seenTick);
+      stepBreaker(state, 250);
+      expect(player(state).lives).toBe(4);
+      expect(player(state).paddleHits).toBe(0);
+    }
+  });
+
+  test('descending balls can clip the outer edge or enter from the side of a twin paddle', () => {
+    const state = game();
+    const board = player(state);
+    board.twinMs = 1000;
+    controlBreaker(state, 'a', 70, false);
+    const edge = board.twinX! - board.paddleWidth / 2 - BREAKER_BOARD.radius;
+    flying(state, { x: edge + 0.5, y: 431, vx: 0, vy: 260 });
+    stepBreaker(state, STEP);
+    expect(board.paddleHits).toBe(1);
+    flying(state, { x: edge - 4, y: 431, vx: 300, vy: 160 });
+    stepBreaker(state, 25);
+    expect(board.paddleHits).toBe(2);
+    expect(board.balls[0]!.vy).toBeNegative();
+  });
+
+  test('a ball just outside the paddle falls through and a rising ball cannot hit twice', () => {
+    const state = game();
+    const board = player(state);
+    flying(state, { x: board.paddleX + board.paddleWidth / 2 + BREAKER_BOARD.radius + 0.1, y: 431, vx: 0, vy: 260 });
+    stepBreaker(state, 250);
+    expect(board.lives).toBe(4);
+    flying(state, { y: BREAKER_BOARD.paddleY, vx: 0, vy: -260 });
+    stepBreaker(state, 50);
+    expect(board.paddleHits).toBe(0);
+    expect(board.balls[0]!.vy).toBe(-260);
+  });
+
   test('walls and the paddle return balls at useful angles without losing speed', () => {
     const state = game();
     flying(state, { x: 180, y: BREAKER_BOARD.paddleY - BREAKER_BOARD.radius - 0.5, vx: 0, vy: 270 });

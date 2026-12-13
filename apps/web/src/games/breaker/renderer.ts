@@ -1,7 +1,22 @@
-import { BREAKER_BOARD as board, breakerBrickPosition, type BreakerPlayerView } from '@deshi/game';
+import { BREAKER_BOARD as board, breakerBrickPosition, breakerPaddleAt, type BreakerBall, type BreakerPlayerView } from '@deshi/game';
 import { brickColor, drawBall, drawDrop, drawPaddle, drawWall, skyline } from './artwork';
+import type { LocalPaddle } from './controls';
 
 type Burst = { start: number; x: number; y: number; color: string };
+const contactY = board.paddleY - board.radius;
+
+export function projectBall(ball: BreakerBall, lead: number, player: Pick<BreakerPlayerView, 'paddleWidth' | 'twinX'>, local?: LocalPaddle) {
+  // Wait at the point of contact while the server processes a local catch.
+  const crossing = ball.paddleCrossing;
+  if (crossing && local && local.seenTick < crossing.tick && breakerPaddleAt(crossing.x, local.x, player) !== null) {
+    return { x: crossing.x, y: contactY };
+  }
+  const time = ball.vy > 0 && ball.y <= contactY
+    ? Math.min(lead / 1000, (contactY - ball.y) / ball.vy)
+    : lead / 1000;
+  const x = Math.max(board.radius, Math.min(board.width - board.radius, ball.x + ball.vx * time));
+  return { x, y: Math.max(board.radius, ball.y + ball.vy * time) };
+}
 
 export function createBoardRenderer(canvas: HTMLCanvasElement) {
   const ctx = canvas.getContext('2d', { alpha: false })!;
@@ -34,12 +49,12 @@ export function createBoardRenderer(canvas: HTMLCanvasElement) {
     last = player;
   }
 
-  return function draw(player: BreakerPlayerView, now: number, running: boolean, localX?: number) {
+  return function draw(player: BreakerPlayerView, now: number, running: boolean, local?: LocalPaddle) {
     const changed = last !== player;
     if (changed) accept(player, now);
     const moving = running && player.status === 'active' && player.serveMs === null;
-    if (!changed && !moving && !bursts.length && lastPaddle === (localX ?? player.paddleX)) return;
-    lastPaddle = localX ?? player.paddleX;
+    if (!changed && !moving && !bursts.length && lastPaddle === (local?.x ?? player.paddleX)) return;
+    lastPaddle = local?.x ?? player.paddleX;
     ctx.drawImage(backdrop, 0, 0);
     drawWall(ctx, player);
     if (player.status === 'active') {
@@ -56,10 +71,8 @@ export function createBoardRenderer(canvas: HTMLCanvasElement) {
       drawDrop(ctx, drop.boost, drop.x, drop.y + delta);
     }
     for (const ball of player.balls) {
-      const x = player.serveMs !== null ? lastPaddle : Math.max(board.radius, Math.min(board.width - board.radius, ball.x + ball.vx * lead / 1000));
-      let y = Math.max(board.radius, ball.y + ball.vy * lead / 1000);
-      if (ball.y <= board.paddleY - board.radius && ball.vy > 0) y = Math.min(board.paddleY - board.radius, y);
-      drawBall(ctx, x, y, ball.vx, ball.vy, player.fireballMs > 0, !moving || reduced.matches);
+      const { x, y } = projectBall(ball, lead, player, local);
+      drawBall(ctx, player.serveMs !== null ? lastPaddle : x, y, ball.vx, ball.vy, player.fireballMs > 0, !moving || reduced.matches);
     }
     bursts = bursts.filter(burst => now - burst.start < 280);
     for (const burst of bursts) {

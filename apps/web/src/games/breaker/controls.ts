@@ -1,4 +1,4 @@
-import { BREAKER_BOARD as board, type BreakerPlayerView } from '@deshi/game';
+import { BREAKER_BOARD as board, breakerPaddleAt, type BreakerPlayerView } from '@deshi/game';
 
 export const SENSITIVITY_KEY = 'breaker.sensitivity';
 export function sensitivityPercent(saved: string) {
@@ -8,6 +8,18 @@ export function sensitivityPercent(saved: string) {
 
 export function clampPaddle(x: number, width: number) {
   return Math.max(width / 2, Math.min(board.width - width / 2, x));
+}
+
+export type LocalPaddle = { x: number; seenTick: number };
+
+export function movePaddle(
+  previous: LocalPaddle, next: number, tick: number, player: Pick<BreakerPlayerView, 'paddleWidth' | 'twinX' | 'balls'>,
+): LocalPaddle {
+  const x = clampPaddle(next, player.paddleWidth);
+  // A continued drag over the same contact is still the original catch.
+  const holding = player.balls.some(({ paddleCrossing: crossing }) => crossing && previous.seenTick < crossing.tick
+    && breakerPaddleAt(crossing.x, previous.x, player) !== null && breakerPaddleAt(crossing.x, x, player) !== null);
+  return { x, seenTick: holding ? previous.seenTick : tick };
 }
 
 export function mouseDelta(movement: number, fieldWidth: number, sensitivity: number) {
@@ -52,8 +64,9 @@ export function paddleSender(send: SendInput) {
 
 export type ControlOptions = {
   player: BreakerPlayerView;
+  tick: number;
   sensitivity: number;
-  send: SendInput;
+  send: (x: number, launch: boolean, seenTick: number) => Promise<boolean>;
   togglePause: () => void;
   mouseLock: boolean;
 };
@@ -66,9 +79,10 @@ export function installPaddleControls(
 ) {
   const controller = new AbortController();
   const signal = controller.signal;
-  const sender = paddleSender((x, launch) => options().send(x, launch));
+  // Keep the frame at the time of the move, even if the sender must wait.
+  let paddle = { x: options().player.paddleX, seenTick: options().tick };
+  const sender = paddleSender((x, launch) => options().send(x, launch, paddle.seenTick));
   const keys = new Set<string>();
-  let x = options().player.paddleX;
   let movedAt = -Infinity;
   let lastFrame = performance.now();
   let touchId: number | null = null;
@@ -78,13 +92,14 @@ export function installPaddleControls(
   observer.observe(field);
 
   function move(next: number) {
-    x = clampPaddle(next, options().player.paddleWidth);
+    const { player, tick } = options();
+    paddle = movePaddle(paddle, next, tick, player);
     movedAt = performance.now();
-    sender.move(x);
+    sender.move(paddle.x);
   }
   function serve() {
     if (options().player.serveMs !== 0) return;
-    sender.move(x);
+    sender.move(paddle.x);
     sender.launch();
     sender.flush(performance.now());
   }
@@ -112,7 +127,7 @@ export function installPaddleControls(
     if (touchId === event.pointerId) touchId = null;
   }, { signal });
   document.addEventListener('mousemove', event => {
-    if (locked() && width > 0) move(x + mouseDelta(event.movementX, width, options().sensitivity));
+    if (locked() && width > 0) move(paddle.x + mouseDelta(event.movementX, width, options().sensitivity));
   }, { signal });
   const unavailable = () => { if (!signal.aborted) onLock('unavailable'); };
   document.addEventListener('pointerlockchange', () => onLock(locked() ? 'locked' : 'unlocked'), { signal });
@@ -154,12 +169,15 @@ export function installPaddleControls(
       lastFrame = now;
       const player = options().player;
       const direction = Number(keys.has('ArrowRight') || keys.has('KeyD')) - Number(keys.has('ArrowLeft') || keys.has('KeyA'));
-      if (direction) move(x + direction * dt * 420);
+      if (direction) move(paddle.x + direction * dt * 420);
       // Once the input settles, reconcile with respawns and changing paddle widths.
-      else if (now - movedAt > 280) x = player.paddleX;
-      x = clampPaddle(x, player.paddleWidth);
+      else if (now - movedAt > 280) {
+        paddle.x = player.paddleX;
+        paddle.seenTick = options().tick;
+      }
+      paddle.x = clampPaddle(paddle.x, player.paddleWidth);
       sender.flush(now);
-      return x;
+      return paddle;
     },
     dispose() {
       controller.abort();

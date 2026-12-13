@@ -18,7 +18,7 @@ type Controller = {
   create: (input: CreateInput) => Promise<boolean>;
   join: (input: JoinInput) => Promise<boolean>;
   command: (input: RoomCommand) => Promise<boolean>;
-  breakerInput: (x: number, launch: boolean) => Promise<boolean>;
+  breakerInput: (x: number, launch: boolean, seenTick: number) => Promise<boolean>;
   reconnect: () => void;
 };
 function storageKeys(gameType: GameType) {
@@ -432,11 +432,11 @@ export function useRoom(gameType: GameType = 'tycoon') {
         if (input.type === 'leave') clearSeat('left');
         return true;
       }),
-      async breakerInput(x, launch) {
+      async breakerInput(x, launch, seenTick) {
         const game = current?.view.breakerGame;
         if (!seat || !current || !game || game.paused || game.status !== 'playing' || !subscribed || restoring) return false;
         const auth = seat;
-        const input: BreakerInput = { code: current.view.code, gameId: game.id, seq: ++breakerSequence, x, launch };
+        const input: BreakerInput = { code: current.view.code, gameId: game.id, seq: ++breakerSequence, x, launch, seenTick };
         try {
           const reply = await request<BreakerInputReply>('/api/breaker/input', input, auth, 2000);
           if (!active || auth !== seat || game.id !== current?.view.breakerGame?.id) return false;
@@ -496,7 +496,7 @@ export function useRoom(gameType: GameType = 'tycoon') {
     create: (input: CreateInput) => controller.current?.create(input) ?? Promise.resolve(false),
     join: (input: JoinInput) => controller.current?.join(input) ?? Promise.resolve(false),
     command: (input: RoomCommand) => controller.current?.command(input) ?? Promise.resolve(false),
-    breakerInput: (x: number, launch: boolean) => controller.current?.breakerInput(x, launch) ?? Promise.resolve(false),
+    breakerInput: (x: number, launch: boolean, seenTick: number) => controller.current?.breakerInput(x, launch, seenTick) ?? Promise.resolve(false),
     reconnect: () => controller.current?.reconnect(),
     clearError: () => setError(null),
   };

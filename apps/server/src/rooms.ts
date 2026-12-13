@@ -266,7 +266,7 @@ export class RoomService {
         const game = room.breakerGame;
         if (!game || game.id !== input.gameId) throw new RuleError('This round is no longer active.');
         if (lease.breaker?.gameId === game.id && lease.breaker.seq >= input.seq) return { ok: true };
-        controlBreaker(game, seat.id, input.x, input.launch);
+        controlBreaker(game, seat.id, input.x, input.launch, input.seenTick);
         lease.breaker = { gameId: game.id, seq: input.seq };
         lease.expires = Date.now() + this.leaseDuration;
         return { ok: true };
