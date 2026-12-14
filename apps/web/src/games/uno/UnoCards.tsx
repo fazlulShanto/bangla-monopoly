@@ -11,7 +11,7 @@ function WildDiamond() {
   return <span className="uno-wild-mark"><i /><i /><i /><i /></span>;
 }
 
-function CardMark({ card, corner = false }: { card: UnoCard; corner?: boolean }) {
+export function CardMark({ card, corner = false }: { card: UnoCard; corner?: boolean }) {
   if (card.value === 'skip') return <Ban strokeWidth={corner ? 2.8 : 2.5} />;
   if (card.value === 'reverse') return <Repeat2 strokeWidth={corner ? 2.8 : 2.5} />;
   if (card.value === 'wild') return <WildDiamond />;

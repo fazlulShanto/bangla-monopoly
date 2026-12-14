@@ -10,7 +10,7 @@ The user's latest reference requests a blue card table with opponents around cen
 - Keep Space Grotesk and DM Sans. Center turn status above the piles. Show direction with curved arrows around the piles, without a visible direction label.
 - Give cards vivid faces, white rims, dark inset borders, and light central diamonds. Use four-color diamonds on Wild cards and black backs.
 - Arrange up to five opponents around the north and side seats. Rotate side hands toward the center.
-- Center the draw and discard piles. Keep named color and value guidance beneath them.
+- Keep the deck count on the draw pile. Use one row below both piles for the named color and the matching number or action.
 - Overlap the local hand without rotating it. Let the hand scroll horizontally when needed and show the swipe hint only when it overflows.
 - Open the newest five moves through Recent moves at the table's lower edge. Show the latest move below the hand.
 
@@ -24,7 +24,11 @@ Desktop windows at most 889px tall use a shorter table, smaller opponent cards, 
 
 ## Interaction
 
-Mint outlines and a small lift identify playable cards. Pale cyan outlines identify the current opponent. Hover and keyboard focus lift available cards above their neighbors. Color names accompany swatches and Wild choices. Opponents show card counts and at most seven card backs. Only the player's own hand appears as card faces.
+Mint outlines and a small lift identify playable cards. Hover and keyboard focus lift available cards above their neighbors. Opponents show card counts and at most seven card backs. Only the player's own hand appears as card faces.
+
+A gold arrow points to the current player's mint nameplate or the local avatar. It bobs three times at the start of the turn and stays still with reduced motion. Keep the turn heading above moving cards.
+
+The Wild picker shows the card being played and the number of cards of each color in the local hand. All four choices stay available. Selecting **Say UNO** changes it to **UNO ready** until the player cancels or plays.
 
 A confirmed play sends the card from the local hand or opponent seat into the discard pile over 560ms. The server supplies the actor and play ID; duplicate snapshots and reconnects do not replay old cards. The previous discard remains until landing. Reverse flips the arrows. Reduced-motion mode updates the pile immediately.
 

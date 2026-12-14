@@ -3,6 +3,7 @@ import type { RoomView, UnoGameView } from '@deshi/game';
 import { TokenAvatar } from '../../ui';
 import { UnoCardBack } from './UnoCards';
 import { UnoDrawBadge } from './UnoCardFlight';
+import UnoTurnMarker from './UnoTurnMarker';
 import type { DrawFlight } from './useUnoCardFlight';
 
 const seatPositions: Record<number, string[]> = {
@@ -27,6 +28,8 @@ export default function UnoPlayers({ room, game, playerId, draws }: {
       const visible = Math.min(count, 7);
       const draw = draws.findLast(item => item.playerId === seat.id);
       const out = player?.status === 'out';
+      const status = out ? 'Left' : !seat.connected && seat.kind === 'human' ? 'Offline'
+        : current ? 'Up now' : seat.kind === 'bot' ? <><Bot size={12} />Bot</> : 'Online';
       return <li key={seat.id} data-seat={positions[index]} data-player-id={seat.id} className={`uno-table-player${current ? ' is-current' : ''}${out ? ' is-out' : ''}`} aria-current={current ? 'true' : undefined}>
         <div className="uno-opponent-hand" aria-hidden="true">
           {Array.from({ length: visible }, (_, cardIndex) => {
@@ -35,9 +38,10 @@ export default function UnoPlayers({ room, game, playerId, draws }: {
           })}
         </div>
         <div className="uno-opponent-label">
+          {current && <UnoTurnMarker key={`turn-${game.turnNumber}`} />}
           {draw && <UnoDrawBadge key={draw.id} draw={draw} />}
           <span className="uno-player-avatar"><TokenAvatar token={seat.token} /></span>
-          <div className="uno-player-info"><strong title={seat.name}>{seat.name}</strong><span>{out ? 'Left the round' : !seat.connected && seat.kind === 'human' ? 'Reconnecting…' : current ? 'Playing now' : seat.kind === 'bot' ? <><Bot size={12} />Bot</> : 'At the table'}</span></div>
+          <div className="uno-player-info"><strong title={seat.name}>{seat.name}</strong><span>{status}</span></div>
           <span className={`uno-player-cards${player?.uno ? ' is-uno' : ''}`} aria-label={`${count} cards`}>{player?.uno ? 'UNO!' : <><Layers size={13} />{count}</>}</span>
         </div>
       </li>;

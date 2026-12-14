@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react';
-import { ArrowRight, CircleHelp, History, RotateCcw, Trophy } from 'lucide-react';
-import { UNO_COLORS, type UnoAction, type UnoCard, type UnoGameView } from '@deshi/game';
-import { Modal } from '../../ui';
+import { CircleHelp, History, Layers, RotateCcw, Trophy } from 'lucide-react';
+import type { UnoAction, UnoCard, UnoGameView } from '@deshi/game';
 import TurnCountdown from '../../TurnCountdown';
 import { cardLabel, UnoCardBack, UnoCardFace } from './UnoCards';
 import UnoHand from './UnoHand';
+import UnoMatchHint from './UnoMatchHint';
+import UnoColorPicker from './UnoColorPicker';
 import UnoPlayers from './UnoPlayers';
 import UnoCardFlight, { UnoDrawFlight } from './UnoCardFlight';
 import UnoDirectionMark from './UnoDirectionMark';
@@ -13,7 +14,7 @@ import type { UnoRoomClient } from './types';
 import './uno-table.css';
 
 export default function UnoTable({ client, game, onRules }: { client: UnoRoomClient; game: UnoGameView; onRules: () => void }) {
-  const [wildCard, setWildCard] = useState<UnoCard | null>(null);
+  const [wildCard, setWildCard] = useState<Extract<UnoCard, { color: 'wild' }> | null>(null);
   const [sayUno, setSayUno] = useState(false);
   const { session, pending, connection } = client;
   const { tableRef, discardRef, flight, draws, preparePlay, finishFlight, finishDraw } = useUnoCardFlight(game, session?.playerId, connection);
@@ -26,11 +27,7 @@ export default function UnoTable({ client, game, onRules }: { client: UnoRoomCli
   const current = view.seats.find((seat) => seat.id === turnPlayerId);
   const winner = game.status === 'finished' ? view.seats.find((seat) => seat.id === game.winnerId) : null;
   const catchable = view.seats.find((seat) => seat.id === game.catchablePlayerId && seat.id !== playerId);
-  const topValue = game.topCard.value === 'draw2' ? '+2' : game.topCard.value === 'wild4' ? '+4' : game.topCard.value;
   const status = game.status === 'finished' ? `${winner?.name ?? 'A player'} wins!` : mine ? 'Your turn' : `${current?.name ?? 'Your friend'}’s turn`;
-  const stackHint = mine && !game.playableCardIds.length
-    ? `Draw ${game.pendingDraw} and miss this turn`
-    : `Stack any +2 or draw ${game.pendingDraw}`;
   function act(action: UnoAction) { void client.command({ type: 'uno', action }); }
   function play(card: UnoCard, element: HTMLButtonElement) {
     preparePlay(card.id, element);
@@ -51,16 +48,16 @@ export default function UnoTable({ client, game, onRules }: { client: UnoRoomCli
               <UnoCardBack />
               {game.pendingDraw > 0 && <span key={game.pendingDraw} className="uno-stack-total">+{game.pendingDraw}</span>}
             </button>
-            <span className="uno-pile-label">Deck <small>{game.drawCount}</small></span>
+            <span className="uno-deck-count" title={`${game.drawCount} cards in the deck`}>
+              <Layers size={14} aria-hidden="true" /><span className="sr-only">Deck </span>{game.drawCount}
+            </span>
           </div>
           <div className="uno-pile uno-pile-discard">
             <div className="uno-discard" ref={discardRef} role="img" aria-label={`Top card: ${cardLabel(game.topCard)}`}><UnoCardFace card={flight?.underneath ?? game.topCard} /></div>
-            <span className={`uno-pile-label uno-active-color uno-color-${game.currentColor}`}><i />{game.currentColor}</span>
           </div>
         </div>
-        <p className={`uno-match-hint${game.pendingDraw ? ' is-stacking' : ''}`} aria-live="polite">
-          {game.status === 'finished' ? 'The round is complete.' : game.pendingDraw ? stackHint
-            : game.canPass ? 'Play your new card or pass.' : <>Match <strong>{game.currentColor}</strong>{game.topCard.color !== 'wild' && <> or <strong>{topValue}</strong></>}</>}
+        <p className={`uno-match-hint${game.pendingDraw ? ' is-stacking' : ''}`} aria-live="polite" aria-atomic="true">
+          <UnoMatchHint game={game} mine={mine} />
         </p>
       </div>
       <div className="uno-arena-tools"><details className="uno-history"><summary><History size={15} />Recent moves</summary><ol>{game.log.slice(-5).reverse().map((entry) => <li key={entry.id}>{entry.text}</li>)}</ol></details><button onClick={onRules}><CircleHelp size={15} />Table rules</button></div>
@@ -70,6 +67,7 @@ export default function UnoTable({ client, game, onRules }: { client: UnoRoomCli
     {flight && <UnoCardFlight key={flight.id} flight={flight} onFinish={finishFlight} />}
     {draws.map(draw => <UnoDrawFlight key={draw.id} draw={draw} onFinish={finishDraw} />)}
     <p className="uno-latest-move" aria-live="polite">{game.log.at(-1)?.text}</p>
-    {wildCard && <Modal title="Pick your next color." onClose={() => setWildCard(null)} className="uno-modal uno-color-modal"><p>The next player will follow your lead.</p><div className="uno-color-choices">{UNO_COLORS.map((color) => <button key={color} className={`uno-color-choice uno-color-${color}`} disabled={disabled} onClick={() => { act({ type: 'play', cardId: wildCard.id, color, sayUno }); setWildCard(null); }}><span />{color}<ArrowRight size={17} /></button>)}</div></Modal>}
+    {wildCard && <UnoColorPicker card={wildCard} hand={game.hand} disabled={disabled} onClose={() => setWildCard(null)}
+      onChoose={(color) => { act({ type: 'play', cardId: wildCard.id, color, sayUno }); setWildCard(null); }} />}
   </div>;
 }

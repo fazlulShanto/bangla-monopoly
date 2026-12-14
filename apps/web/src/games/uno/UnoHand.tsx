@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
-import { ArrowRight, Check, MoveHorizontal, Plus } from 'lucide-react';
+import { ArrowRight, Check, CopyPlus, Megaphone, MoveHorizontal } from 'lucide-react';
 import type { RoomView, UnoAction, UnoCard, UnoGameView } from '@deshi/game';
 import { TokenAvatar } from '../../ui';
 import { cardLabel, UnoCardFace } from './UnoCards';
 import { UnoDrawBadge } from './UnoCardFlight';
+import UnoTurnMarker from './UnoTurnMarker';
 import { DRAW_MS, type DrawFlight } from './useUnoCardFlight';
 
 function handHint(game: UnoGameView, mine: boolean) {
@@ -35,12 +36,13 @@ export default function UnoHand({ game, mine, disabled, sayUno, catchable, seat,
     measure();
     return () => observer.disconnect();
   }, [game.hand.length]);
-  const drawStyle = game.pendingDraw ? 'uno-take-stack' : game.playableCardIds.length ? 'uno-button-secondary' : 'uno-button-primary';
+  const drawStyle = game.pendingDraw ? 'uno-take-stack' : game.playableCardIds.length ? 'uno-action-secondary' : 'uno-action-draw';
   return <section className={`uno-hand-area${mine ? ' is-my-turn' : ''}`} data-player-id={seat?.id} aria-label="Your hand">
     <div className="uno-hand-toolbar">
-      <div className="uno-your-seat">
+      <div className="uno-your-seat" aria-current={mine ? 'true' : undefined}>
         <span className="uno-player-avatar">
           {seat && <TokenAvatar token={seat.token} />}
+          {mine && <UnoTurnMarker key={`turn-${game.turnNumber}`} />}
           {draw && <UnoDrawBadge key={draw.id} draw={draw} />}
         </span>
         <div>
@@ -49,13 +51,18 @@ export default function UnoHand({ game, mine, disabled, sayUno, catchable, seat,
         </div>
       </div>
       <div className="uno-hand-actions">
-        {game.canDraw && <button className={`uno-button ${drawStyle}`} disabled={disabled} onClick={() => onAction({ type: 'draw' })}>
-          <Plus size={16} />{game.pendingDraw ? `Draw ${game.pendingDraw}` : 'Draw card'}
+        {game.canDraw && <button className={drawStyle} disabled={disabled} onClick={() => onAction({ type: 'draw' })}>
+          <CopyPlus size={19} />{game.pendingDraw ? `Draw ${game.pendingDraw}` : 'Draw card'}
         </button>}
-        {game.canPass && <button className="uno-button uno-button-secondary" disabled={disabled} onClick={() => onAction({ type: 'pass' })}>Pass turn <ArrowRight size={16} /></button>}
-        {game.canCallUno ? <button className="uno-call-button" disabled={disabled} onClick={() => onAction({ type: 'callUno' })}>UNO!</button>
-          : game.status === 'playing' && game.hand.length === 2 && mine ? <button className={`uno-call-button${sayUno ? ' is-armed' : ''}`} aria-pressed={sayUno} disabled={disabled} onClick={onSayUno}>{sayUno && <Check size={16} />}Say UNO</button> : null}
-        {catchable && <button className="uno-button uno-button-secondary" disabled={disabled} onClick={() => onAction({ type: 'catchUno', playerId: catchable.id })}>Catch {catchable.name}!</button>}
+        {game.canPass && <button className="uno-action-secondary" disabled={disabled} onClick={() => onAction({ type: 'pass' })}>Pass turn <ArrowRight size={18} /></button>}
+        {game.canCallUno ? <button className="uno-call-button" disabled={disabled} onClick={() => onAction({ type: 'callUno' })}>
+          <Megaphone size={20} /><strong>UNO!</strong>
+        </button> : game.status === 'playing' && game.hand.length === 2 && mine ? (
+          <button className="uno-call-button" aria-label="Say UNO" aria-pressed={sayUno} disabled={disabled} onClick={onSayUno}>
+            {sayUno ? <><Check size={20} /><span><strong>UNO</strong> ready</span></> : <><Megaphone size={20} /><span>Say <strong>UNO</strong></span></>}
+          </button>
+        ) : null}
+        {catchable && <button className="uno-action-secondary" disabled={disabled} onClick={() => onAction({ type: 'catchUno', playerId: catchable.id })}>Catch {catchable.name}!</button>}
       </div>
     </div>
     {overflows && <p className="uno-hand-scroll-hint"><MoveHorizontal size={13} />Swipe to see all cards</p>}

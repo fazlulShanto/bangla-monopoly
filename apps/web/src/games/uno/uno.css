@@ -126,12 +126,6 @@
 .uno-rule-list h3 { font: 500 16px 'Space Grotesk', sans-serif; margin: 0 0 6px; }
 .uno-rule-list p { margin: 0; }
 .uno-modal > .modal-inner > .uno-button { width: 100%; }
-.uno-color-modal { max-width: 440px; }
-.uno-color-choices { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 24px; }
-.uno-color-choice { min-height: 76px; display: flex; align-items: center; justify-content: center; gap: 12px; padding: 12px; background: #2c2637; border: 1px solid #4c405b; border-radius: 12px; color: #f5effa; font-size: 14px; text-transform: capitalize; }
-.uno-color-choice > span { width: 22px; height: 22px; background: var(--card-color); border-radius: 50%; }
-.uno-color-choice > svg { width: 14px; color: #baadcc; }
-.uno-color-choice:hover { border-color: var(--card-color); background: #3a3047; }
 .uno-confirm-buttons { display: flex; justify-content: flex-end; gap: 12px; }
 @media (max-width: 1100px) {
   .uno-header { padding: 0 28px; }

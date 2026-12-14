@@ -118,7 +118,9 @@ Card faces use white rims, dark inset borders, and a large light diamond behind 
 
 ### Components
 
-Playable cards lift slightly and gain mint outlines. Hover or keyboard focus lifts an available card farther above its neighbors. The local hand tightens before it scrolls. Opponents show fanned card backs and actual card counts. Current players receive a pale outline around their label. Color names accompany swatches and Wild choices. During +2 stacking, the draw pile shows the pending total in gold and the draw button names the penalty.
+Playable cards lift slightly and gain mint outlines. Hover or keyboard focus lifts an available card farther above its neighbors. The local hand tightens before it scrolls. Opponents show fanned card backs and actual card counts. A gold arrow and a mint highlight mark the active opponent's nameplate or the local player's avatar.
+
+Show the deck count on the draw pile. Pair the named color with a large number or action symbol below the piles. Wild choices include the player's own count for each color. During +2 stacking, the draw pile shows the pending total in gold and the draw button names the penalty.
 
 Recent moves opens the newest five events, newest first. The latest event also appears below the local hand. The table's base colors, responsive layout, and artwork live in separate UNO stylesheets.
 
