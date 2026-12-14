@@ -1,6 +1,6 @@
-import type { CSSProperties } from 'react';
-import { UnoCardFace } from './UnoCards';
-import { CARD_FLIGHT_MS, type CardFlight } from './useUnoCardFlight';
+import { useEffect, type CSSProperties } from 'react';
+import { UnoCardBack, UnoCardFace } from './UnoCards';
+import { CARD_FLIGHT_MS, DRAW_MS, type CardFlight, type DrawFlight } from './useUnoCardFlight';
 
 type FlightStyle = CSSProperties & {
   '--flight-x': string;
@@ -22,4 +22,32 @@ export default function UnoCardFlight({ flight, onFinish }: { flight: CardFlight
     '--flight-scale': flight.origin.width / flight.width,
   };
   return <div className="uno-flying-card" style={style} aria-hidden="true" onAnimationEnd={() => onFinish(flight.id)}><UnoCardFace card={flight.card} /></div>;
+}
+
+const RECEIPT_MS = 1650;
+
+export function UnoDrawBadge({ draw }: { draw: DrawFlight }) {
+  return <span className="uno-draw-badge" aria-hidden="true" style={{ animationDelay: `${draw.delay}ms`, animationDuration: `${RECEIPT_MS}ms` }}>+{draw.count}</span>;
+}
+
+export function UnoDrawFlight({ draw, onFinish }: { draw: DrawFlight; onFinish: (id: number) => void }) {
+  const { origin, targets, id, delay } = draw;
+  useEffect(() => {
+    const timeout = window.setTimeout(() => onFinish(id), delay + RECEIPT_MS);
+    return () => window.clearTimeout(timeout);
+  }, [delay, id, onFinish]);
+
+  return <>{targets.map((target, index) => {
+    const style: FlightStyle = {
+      left: origin.x - origin.width / 2, top: origin.y - origin.width * .735,
+      width: origin.width, height: origin.width * 1.47,
+      animationDuration: `${DRAW_MS}ms`,
+      animationDelay: `${target.delay}ms`,
+      '--flight-x': `${target.x - origin.x}px`,
+      '--flight-y': `${target.y - origin.y}px`,
+      '--flight-rotation': `${target.rotation}deg`,
+      '--flight-scale': target.width / origin.width,
+    };
+    return <div key={index} className="uno-dealt-card" aria-hidden="true" style={style}><UnoCardBack /></div>;
+  })}</>;
 }

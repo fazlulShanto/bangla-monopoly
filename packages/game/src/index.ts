@@ -118,12 +118,13 @@ export type GameView = {
 export type SeatView = { id: string; name: string; color: string; token: TokenId; kind: 'human' | 'bot'; connected: boolean; ready: boolean };
 export type GameType = 'tycoon' | 'uno' | 'breaker';
 export type TurnTimer = { playerId: string; expiresAt: number; durationMs: number };
-export type RoomView = { code: string; kind: 'friends' | 'practice'; gameType: GameType; revision: number; hostId: string; startingCash: number; seats: SeatView[]; game: GameView | null; unoGame: UnoGameView | null; breakerSettings?: BreakerSettings; breakerGame?: BreakerGameView | null; turnTimer: TurnTimer | null; serverTime: number };
+export type RoomView = { code: string; kind: 'friends' | 'practice'; gameType: GameType; revision: number; hostId: string; startingCash: number; seats: SeatView[]; game: GameView | null; unoGame: UnoGameView | null; unoStackDrawTwo?: boolean; breakerSettings?: BreakerSettings; breakerGame?: BreakerGameView | null; turnTimer: TurnTimer | null; serverTime: number };
 export type RoomCommand =
   | { type: 'ready'; ready: boolean }
   | { type: 'addBot' }
   | { type: 'removeBot'; playerId: string }
   | { type: 'setStartingCash'; startingCash: number }
+  | { type: 'setUnoStackDrawTwo'; enabled: boolean }
   | { type: 'start' }
   | { type: 'rematch' }
   | { type: 'breakerPause'; paused: boolean }
@@ -132,7 +133,7 @@ export type RoomCommand =
   | { type: 'uno'; action: UnoAction }
   | { type: 'trade'; action: TradeAction };
 export type Failure = { ok: false; code: string; message: string; view?: RoomView };
-export type CreateRoom = { kind: 'friends' | 'practice'; gameType?: GameType; name: string; token: TokenId; botCount?: number; startingCash?: number; breakerSettings?: BreakerSettings; requestId: string; resumeToken: string };
+export type CreateRoom = { kind: 'friends' | 'practice'; gameType?: GameType; name: string; token: TokenId; botCount?: number; startingCash?: number; unoStackDrawTwo?: boolean; breakerSettings?: BreakerSettings; requestId: string; resumeToken: string };
 export type JoinRoom = { code: string; gameType?: GameType; name: string; token: TokenId; requestId: string; resumeToken: string };
 export type EnterReply = Failure | { ok: true; playerId: string; resumeToken: string; connectionId: string; channel: string; view: RoomView };
 export type SnapshotReply = Failure | { ok: true; playerId: string; view: RoomView; channel: string };

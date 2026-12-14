@@ -171,6 +171,7 @@ export class RoomService {
         if (recovered) return recovered;
         const now = Date.now();
         const room: RoomDocument = { _id: roomCode(), kind: input.kind, gameType: input.gameType ?? 'tycoon', revision: 0, hostId: '', startingCash: input.startingCash ?? STARTING_CASH, seats: [], game: null, unoGame: null, turnTimer: null, requests: [], createdAt: now, updatedAt: now, writeId: '' };
+        if (room.gameType === 'uno') room.unoStackDrawTwo = input.unoStackDrawTwo ?? false;
         if (room.gameType === 'breaker') {
           if (input.botCount !== undefined) throw new RuleError('Brick Breaker is for human players only.');
           room.breakerSettings = structuredClone(input.breakerSettings ?? DEFAULT_BREAKER_SETTINGS);
@@ -353,6 +354,10 @@ export class RoomService {
     if (command.type === 'ready') { actor.ready = command.ready; return; }
     if (actor.id !== room.hostId) throw new RuleError('Only the host can manage this room.');
     switch (command.type) {
+      case 'setUnoStackDrawTwo':
+        if (room.gameType !== 'uno') throw new RuleError('Only UNO supports +2 stacking.');
+        room.unoStackDrawTwo = command.enabled;
+        break;
       case 'setStartingCash':
         if (room.gameType !== 'tycoon') throw new RuleError('Starting cash is only available in Deshi Tycoon.');
         room.startingCash = command.startingCash;
@@ -375,7 +380,7 @@ export class RoomService {
   private startGame(room: RoomDocument): void {
     const seed = randomInt(1, 0x100000000);
     if (room.gameType === 'breaker') room.breakerGame = createBreakerGame(room.seats, room.breakerSettings ?? DEFAULT_BREAKER_SETTINGS, seed);
-    else if (room.gameType === 'uno') room.unoGame = createUnoGame({ players: room.seats, seed });
+    else if (room.gameType === 'uno') room.unoGame = createUnoGame({ players: room.seats, seed, stackDrawTwo: room.unoStackDrawTwo });
     else room.game = createGame({ players: room.seats, seed, startingCash: room.startingCash });
   }
 
@@ -419,6 +424,7 @@ export class RoomService {
       seats: room.seats.map(seat => ({ id: seat.id, name: seat.name, color: seat.color, token: seat.token, kind: seat.kind, ready: seat.ready, connected: this.active(seat) })),
       game: room.game ? gameView(room.game, playerId) : null,
       unoGame: room.unoGame ? unoGameView(room.unoGame, playerId) : null,
+      ...(room.gameType === 'uno' ? { unoStackDrawTwo: room.unoStackDrawTwo ?? false } : {}),
       ...(room.gameType === 'breaker' ? {
         breakerSettings: room.breakerSettings,
         breakerGame: room.breakerGame ? breakerGameView(room.breakerGame) : null,

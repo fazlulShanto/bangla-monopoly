@@ -2,6 +2,8 @@ import { Bot, Layers } from 'lucide-react';
 import type { RoomView, UnoGameView } from '@deshi/game';
 import { TokenAvatar } from '../../ui';
 import { UnoCardBack } from './UnoCards';
+import { UnoDrawBadge } from './UnoCardFlight';
+import type { DrawFlight } from './useUnoCardFlight';
 
 const seatPositions: Record<number, string[]> = {
   1: ['north'],
@@ -11,8 +13,8 @@ const seatPositions: Record<number, string[]> = {
   5: ['west', 'northwest', 'north', 'northeast', 'east'],
 };
 
-export default function UnoPlayers({ room, game, playerId }: {
-  room: RoomView; game: UnoGameView; playerId: string;
+export default function UnoPlayers({ room, game, playerId, draws }: {
+  room: RoomView; game: UnoGameView; playerId: string; draws: DrawFlight[];
 }) {
   const myIndex = room.seats.findIndex((seat) => seat.id === playerId);
   const opponents = [...room.seats.slice(myIndex + 1), ...room.seats.slice(0, Math.max(0, myIndex))];
@@ -22,12 +24,18 @@ export default function UnoPlayers({ room, game, playerId }: {
       const player = game.players.find((item) => item.id === seat.id);
       const current = game.status === 'playing' && game.turnPlayerId === seat.id;
       const count = player?.cardCount ?? 0;
+      const visible = Math.min(count, 7);
+      const draw = draws.findLast(item => item.playerId === seat.id);
       const out = player?.status === 'out';
       return <li key={seat.id} data-seat={positions[index]} data-player-id={seat.id} className={`uno-table-player${current ? ' is-current' : ''}${out ? ' is-out' : ''}`} aria-current={current ? 'true' : undefined}>
         <div className="uno-opponent-hand" aria-hidden="true">
-          {Array.from({ length: Math.min(count, 7) }, (_, cardIndex) => <span className="uno-hidden-card" key={cardIndex}><UnoCardBack /></span>)}
+          {Array.from({ length: visible }, (_, cardIndex) => {
+            const offset = cardIndex - (visible - 1) / 2;
+            return <span className="uno-hidden-card" key={cardIndex} style={{ transform: `translateY(${offset ** 2 * .95}%) rotate(${offset * 4}deg)` }}><UnoCardBack /></span>;
+          })}
         </div>
         <div className="uno-opponent-label">
+          {draw && <UnoDrawBadge key={draw.id} draw={draw} />}
           <span className="uno-player-avatar"><TokenAvatar token={seat.token} /></span>
           <div className="uno-player-info"><strong title={seat.name}>{seat.name}</strong><span>{out ? 'Left the round' : !seat.connected && seat.kind === 'human' ? 'Reconnecting…' : current ? 'Playing now' : seat.kind === 'bot' ? <><Bot size={12} />Bot</> : 'At the table'}</span></div>
           <span className={`uno-player-cards${player?.uno ? ' is-uno' : ''}`} aria-label={`${count} cards`}>{player?.uno ? 'UNO!' : <><Layers size={13} />{count}</>}</span>

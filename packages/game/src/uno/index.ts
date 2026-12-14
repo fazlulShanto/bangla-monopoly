@@ -19,11 +19,12 @@ export type UnoGameView = {
   currentColor: UnoColor;
   direction: 1 | -1;
   drawCount: number;
+  pendingDraw: number;
   playableCardIds: string[];
   canDraw: boolean;
   canPass: boolean;
   canCallUno: boolean;
   catchablePlayerId: string | null;
-  log: { id: number; text: string }[];
+  log: { id: number; text: string; draw?: { playerId: string; count: number } }[];
   turnNumber: number;
 } & ({ status: 'playing'; turnPlayerId: string } | { status: 'finished'; winnerId: string });

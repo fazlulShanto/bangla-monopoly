@@ -142,6 +142,32 @@ describe('server-authoritative turn timeouts', () => {
     } finally { await service.close(); clock.mockRestore(); }
   });
 
+  test('an expired UNO stack draws the full total once and ends the turn', async () => {
+    const clock = spyOn(Date, 'now').mockReturnValue(Date.now());
+    const store = new MemoryRoomStore();
+    let service = new RoomService(store, publisher);
+    try {
+      const { host, guest } = await friends(service, 'uno');
+      await service.close();
+      const fixture = await savedRoom(store, host.view.code);
+      fixture.unoStackDrawTwo = true;
+      // Seed 10 opens on red and deals a red +2 to the host and a green +2 to the guest.
+      fixture.unoGame = createUnoGame({ players: fixture.seats, seed: 10, stackDrawTwo: true });
+      await store.save(fixture, fixture.revision);
+      service = new RoomService(store, publisher, 900, 35_000, 2000);
+      success(await command(service, host, { type: 'uno', action: { type: 'play', cardId: 'red-draw2-1' } }));
+      const stacked = success(await command(service, guest, { type: 'uno', action: { type: 'play', cardId: 'green-draw2-0' } }));
+      expect(stacked.view.unoGame?.pendingDraw).toBe(4);
+      if (!stacked.view.turnTimer) throw new Error('Expected a stack deadline');
+      clock.mockReturnValue(stacked.view.turnTimer.expiresAt);
+      expect(await command(service, host, { type: 'uno', action: { type: 'draw' } })).toMatchObject({ code: 'STALE_REVISION' });
+      const after = success(await service.snapshot(credentials(guest))).view.unoGame;
+      expect(after).toMatchObject({ pendingDraw: 0, turnPlayerId: guest.playerId });
+      expect(after?.players[0]?.cardCount).toBe(10);
+      expect(after?.log.at(-1)?.draw).toEqual({ playerId: host.playerId, count: 4 });
+    } finally { await service.close(); clock.mockRestore(); }
+  });
+
   test('UNO draws give a new decision deadline, then timeout passes without drawing again', async () => {
     const clock = spyOn(Date, 'now').mockReturnValue(Date.now());
     const store = new MemoryRoomStore();

@@ -77,6 +77,30 @@ class ConflictOnceStore extends ValidatedStore {
 }
 
 describe('UNO in the shared room service', () => {
+  test('only the host can change stacking before the deal and the rule persists for rematches', async () => {
+    const store = new ValidatedStore();
+    const service = new RoomService(store, publisher);
+    try {
+      const host = success(await service.create(input()));
+      const guest = await join(service, host);
+      expect(guest.view.unoStackDrawTwo).toBe(false);
+      const enable = { type: 'setUnoStackDrawTwo', enabled: true } as const;
+      expect(await command(service, guest, enable)).toMatchObject({ code: 'RULE' });
+      success(await command(service, host, enable));
+      expect(success(await service.snapshot(credentials(guest))).view.unoStackDrawTwo).toBe(true);
+      success(await command(service, guest, { type: 'ready', ready: true }));
+      success(await command(service, host, { type: 'start' }));
+      expect((await savedRoom(store, host.view.code)).unoGame?.stackDrawTwo).toBe(true);
+      expect(await command(service, host, { ...enable, enabled: false })).toMatchObject({ code: 'RULE' });
+      success(await command(service, guest, { type: 'uno', action: { type: 'resign' } }));
+      expect(success(await command(service, host, { type: 'rematch' })).view.unoStackDrawTwo).toBe(true);
+      const tycoon = success(await service.create({ ...input(), gameType: 'tycoon' }));
+      expect(await command(service, tycoon, enable)).toMatchObject({ code: 'RULE' });
+      expect(createSchema.safeParse({ ...input(), gameType: 'tycoon', unoStackDrawTwo: true }).success).toBe(false);
+      expect(createSchema.safeParse({ ...input(), unoStackDrawTwo: 'yes' }).success).toBe(false);
+    } finally { await service.close(); }
+  });
+
   test('six friends can join and start; a seventh player and unready starts are rejected', async () => {
     const store = new ValidatedStore();
     const service = new RoomService(store, publisher);
@@ -269,10 +293,10 @@ describe('UNO in the shared room service', () => {
     } });
     const url = `http://127.0.0.1:${app.port}`;
     try {
-      const response = await fetch(`${url}/api/rooms`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...input(), kind: 'practice', botCount: 1 }) });
+      const response = await fetch(`${url}/api/rooms`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...input(), kind: 'practice', botCount: 1, unoStackDrawTwo: true }) });
       expect(response.status).toBe(200);
       const entry = success<Entry>(await response.json());
-      expect(entry.view).toMatchObject({ gameType: 'uno', game: null, unoGame: { status: 'playing' } });
+      expect(entry.view).toMatchObject({ gameType: 'uno', game: null, unoStackDrawTwo: true, unoGame: { status: 'playing' } });
       const headers = { Authorization: `Bearer ${entry.resumeToken}`, 'X-Connection-Id': entry.connectionId, 'Content-Type': 'application/json' };
       for (const action of [{ type: 'play', cardId: 'card', color: 'purple' }, { type: 'draw', deck: [] }, { type: 'skip' }]) {
         const result = await fetch(`${url}/api/commands`, { method: 'POST', headers, body: JSON.stringify({ requestId: randomUUID(), expectedRevision: entry.view.revision, command: { type: 'uno', action } }) });

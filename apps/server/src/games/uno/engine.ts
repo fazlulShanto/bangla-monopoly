@@ -14,10 +14,15 @@ const gameDataSchema = z.object({
   discard: z.array(cardSchema).max(107),
   topCard: cardSchema,
   lastPlay: z.object({ id: z.number().int().positive(), playerId: z.string() }).strict().nullable().default(null),
+  stackDrawTwo: z.boolean().default(false),
+  pendingDraw: z.number().int().nonnegative().multipleOf(2).default(0),
   currentColor: colorSchema,
   direction: z.union([z.literal(1), z.literal(-1)]),
   seed: z.number().int().min(0).max(0xffffffff),
-  log: z.array(z.object({ id: z.number().int().positive(), text: z.string() }).strict()).max(100),
+  log: z.array(z.object({
+    id: z.number().int().positive(), text: z.string(),
+    draw: z.object({ playerId: z.string(), count: z.number().int().positive().max(108) }).strict().optional(),
+  }).strict()).max(100),
   turnNumber: z.number().int().positive(),
   catchablePlayerId: z.string().nullable(),
 });
@@ -72,7 +77,7 @@ function isNumberCard(card: UnoCard): card is Extract<UnoCard, { color: UnoColor
   return card.color !== 'wild' && /^\d$/.test(card.value);
 }
 
-export function createUnoGame(input: { players: readonly { id: string; name: string }[]; seed: number }): UnoGameState {
+export function createUnoGame(input: { players: readonly { id: string; name: string }[]; seed: number; stackDrawTwo?: boolean }): UnoGameState {
   const first = input.players[0];
   if (!first || input.players.length < 2 || input.players.length > 6) throw new RuleError('UNO needs 2–6 players.');
   if (new Set(input.players.map(player => player.id)).size !== input.players.length) throw new RuleError('Each player needs a unique seat.');
@@ -86,6 +91,7 @@ export function createUnoGame(input: { players: readonly { id: string; name: str
     status: 'playing', turnPlayerId: first.id, drawnCardId: null,
     players, names: Object.fromEntries(input.players.map(player => [player.id, player.name])),
     deck, discard: [], topCard, lastPlay: null, currentColor: topCard.color, direction: 1,
+    stackDrawTwo: input.stackDrawTwo ?? false, pendingDraw: 0,
     seed: rng.seed, log: [], turnNumber: 1, catchablePlayerId: null,
   };
   log(game, `${first.name} goes first. Match ${topCard.color} or ${topCard.value}.`);
@@ -98,9 +104,9 @@ function playerIn(game: UnoGameState, playerId: string): UnoPlayer {
   return player;
 }
 
-function log(game: UnoGameState, text: string): number {
+function log(game: UnoGameState, text: string, draw?: { playerId: string; count: number }): number {
   const id = (game.log.at(-1)?.id ?? 0) + 1;
-  game.log.push({ id, text });
+  game.log.push(draw?.count ? { id, text, draw } : { id, text });
   game.log = game.log.slice(-100);
   return id;
 }
@@ -108,6 +114,7 @@ function log(game: UnoGameState, text: string): number {
 function nameOf(game: UnoGameState, playerId: string): string { return game.names[playerId] ?? 'Player'; }
 
 function canPlay(game: UnoGameState, player: UnoPlayer, card: UnoCard): boolean {
+  if (game.pendingDraw > 0) return card.value === 'draw2';
   if (card.value === 'wild4') return !player.hand.some(candidate => candidate.color === game.currentColor);
   return card.color === 'wild' || card.color === game.currentColor || card.value === game.topCard.value;
 }
@@ -138,6 +145,12 @@ function drawCards(game: UnoGameState, player: UnoPlayer, count: number): number
   return drawn;
 }
 
+function takePenalty(game: PlayingUnoGame, target: UnoPlayer, amount: number): void {
+  const count = drawCards(game, target, amount);
+  game.pendingDraw = 0;
+  log(game, `${nameOf(game, target.id)} draws ${count} and misses a turn.`, { playerId: target.id, count });
+}
+
 function nextPlayer(game: PlayingUnoGame, steps = 1): UnoPlayer {
   let index = game.players.findIndex(player => player.id === game.turnPlayerId);
   let player = playerIn(game, game.turnPlayerId);
@@ -160,7 +173,7 @@ function advance(game: PlayingUnoGame, steps = 1): void {
 function finish(game: PlayingUnoGame, winnerId: string): UnoGameState {
   log(game, `${nameOf(game, winnerId)} wins!`);
   const { turnPlayerId: _turnPlayerId, drawnCardId: _drawnCardId, ...data } = game;
-  return { ...data, status: 'finished', winnerId, catchablePlayerId: null };
+  return { ...data, status: 'finished', winnerId, catchablePlayerId: null, pendingDraw: 0 };
 }
 
 export function applyUnoAction(state: UnoGameState, playerId: string, action: UnoAction): UnoGameState {
@@ -181,7 +194,7 @@ export function applyUnoAction(state: UnoGameState, playerId: string, action: Un
     const target = playerIn(game, action.playerId);
     const count = drawCards(game, target, 2);
     game.catchablePlayerId = null;
-    log(game, `${nameOf(game, playerId)} caught ${nameOf(game, target.id)} without UNO. ${nameOf(game, target.id)} draws ${count}.`);
+    log(game, `${nameOf(game, playerId)} caught ${nameOf(game, target.id)} without UNO. ${nameOf(game, target.id)} draws ${count}.`, { playerId: target.id, count });
     return game;
   }
   if (action.type === 'resign') {
@@ -196,7 +209,10 @@ export function applyUnoAction(state: UnoGameState, playerId: string, action: Un
     const remaining = game.players.filter(candidate => candidate.status === 'active');
     const winner = remaining[0];
     if (remaining.length === 1 && winner) return finish(game, winner.id);
-    if (game.turnPlayerId === playerId) advance(game);
+    if (game.turnPlayerId === playerId) {
+      game.pendingDraw = 0;
+      advance(game);
+    }
     return game;
   }
   if (state.turnPlayerId !== playerId) throw new RuleError('Wait for your turn.');
@@ -205,11 +221,16 @@ export function applyUnoAction(state: UnoGameState, playerId: string, action: Un
     const game = structuredClone(state);
     const player = playerIn(game, playerId);
     game.catchablePlayerId = null;
+    if (game.pendingDraw > 0) {
+      takePenalty(game, player, game.pendingDraw);
+      advance(game);
+      return game;
+    }
     const drawn = drawOne(game);
     if (drawn) {
       player.hand.push(drawn);
       player.uno = false;
-      log(game, `${nameOf(game, playerId)} draws a card.`);
+      log(game, `${nameOf(game, playerId)} draws a card.`, { playerId, count: 1 });
       if (canPlay(game, player, drawn)) game.drawnCardId = drawn.id;
       else advance(game);
     } else {
@@ -228,6 +249,7 @@ export function applyUnoAction(state: UnoGameState, playerId: string, action: Un
   }
   if (action.type === 'play') {
     const card = playableCards(state, actor).find(candidate => candidate.id === action.cardId);
+    if (!card && state.pendingDraw > 0) throw new RuleError(`Play a +2 of any color or draw ${state.pendingDraw} cards.`);
     if (!card) throw new RuleError('That card cannot be played now. Match the color or value; Wild +4 requires no matching color.');
     if (card.color === 'wild' && !action.color) throw new RuleError('Choose a color for the wild card.');
     if (card.color !== 'wild' && action.color !== undefined) throw new RuleError('Only a wild card changes the color.');
@@ -252,9 +274,12 @@ export function applyUnoAction(state: UnoGameState, playerId: string, action: Un
       case 'skip': steps = 2; break;
       case 'draw2':
       case 'wild4': {
-        const target = nextPlayer(game);
-        const count = drawCards(game, target, card.value === 'draw2' ? 2 : 4);
-        log(game, `${nameOf(game, target.id)} draws ${count} and misses a turn.`);
+        const amount = card.value === 'draw2' ? game.pendingDraw + 2 : 4;
+        if (card.value === 'draw2' && game.stackDrawTwo && player.hand.length > 0) {
+          game.pendingDraw = amount;
+          break;
+        }
+        takePenalty(game, nextPlayer(game), amount);
         steps = 2;
         break;
       }
@@ -273,7 +298,8 @@ export function unoGameView(game: UnoGameState, playerId: string): UnoGameView {
   const data = {
     players: game.players.map(({ id, hand, status, uno }) => ({ id, cardCount: hand.length, status, uno })),
     hand: player?.hand ?? [], topCard: game.topCard, lastPlay: game.lastPlay, currentColor: game.currentColor, direction: game.direction,
-    drawCount: game.deck.length, playableCardIds: player ? playableCards(game, player).map(card => card.id) : [],
+    drawCount: game.deck.length, pendingDraw: game.pendingDraw,
+    playableCardIds: player ? playableCards(game, player).map(card => card.id) : [],
     canDraw: ownTurn && game.status === 'playing' && game.drawnCardId === null,
     canPass: ownTurn && game.status === 'playing' && game.drawnCardId !== null,
     canCallUno: game.status === 'playing' && game.catchablePlayerId === playerId && player?.hand.length === 1 && !player.uno,

@@ -78,6 +78,15 @@
 .uno-avatar-picker button[aria-pressed=true] { background: #39304e; border-color: #b4a7ff; }
 .uno-avatar-picker .token-avatar { width: 32px; height: 32px; }
 .uno-setup form > .uno-button { width: 100%; }
+.uno-stacking-option { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 18px; }
+.uno-stacking-option strong { display: block; font-size: 14px; font-weight: 600; }
+.uno-stacking-option div > span { display: block; margin-top: 3px; color: #b5b4c5; font-size: 12px; }
+.uno-stacking-option > span { color: var(--uno-accent); font-size: 14px; }
+.uno-stacking-option button { position: relative; flex: 0 0 44px; height: 44px; background: transparent; border: 0; padding: 0; }
+.uno-stacking-option button::before { content: ''; position: absolute; inset: 10px 1px; background: #484657; border-radius: 14px; transition: background 160ms ease; }
+.uno-stacking-option button > span { position: absolute; top: 13px; left: 4px; width: 18px; height: 18px; background: white; border-radius: 50%; transition: transform 180ms cubic-bezier(.23, 1, .32, 1); }
+.uno-stacking-option button[aria-checked=true]::before { background: var(--uno-accent); }
+.uno-stacking-option button[aria-checked=true] > span { transform: translateX(18px); background: #211936; }
 .uno-practice { margin-top: 24px; padding-top: 23px; border-top: 1px solid #35313f; }
 .uno-practice > div { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; color: #bcb8cb; font-size: 13px; }
 .uno-practice select { font: inherit; margin-left: auto; padding: 6px; background: #2b2938; color: #eae7f6; border: 0; border-radius: 4px; }

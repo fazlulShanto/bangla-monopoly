@@ -43,6 +43,7 @@ export const commandSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('addBot') }).strict(),
   z.object({ type: z.literal('removeBot'), playerId: z.string().uuid() }).strict(),
   z.object({ type: z.literal('setStartingCash'), startingCash: startingCashSchema }).strict(),
+  z.object({ type: z.literal('setUnoStackDrawTwo'), enabled: z.boolean() }).strict(),
   z.object({ type: z.literal('start') }).strict(),
   z.object({ type: z.literal('rematch') }).strict(),
   z.object({ type: z.literal('breakerPause'), paused: z.boolean() }).strict(),
@@ -54,10 +55,11 @@ export const commandSchema = z.discriminatedUnion('type', [
 export const createSchema = z.object({
   kind: z.enum(['friends', 'practice']), gameType: gameType.default('tycoon'), name, token,
   botCount: z.number().int().min(1).max(5).optional(), startingCash: startingCashSchema.optional(),
-  breakerSettings: breakerSettingsSchema.optional(), requestId, resumeToken,
+  unoStackDrawTwo: z.boolean().optional(), breakerSettings: breakerSettingsSchema.optional(), requestId, resumeToken,
 }).strict().refine(input => input.gameType === 'breaker'
   ? input.botCount === undefined && input.startingCash === undefined
-  : input.breakerSettings === undefined, 'Choose settings for the selected game.');
+  : input.breakerSettings === undefined, 'Choose settings for the selected game.')
+  .refine(input => input.gameType === 'uno' || input.unoStackDrawTwo === undefined, 'Only UNO supports +2 stacking.');
 export const joinSchema = z.object({ code, gameType: gameType.optional(), name, token, requestId, resumeToken }).strict();
 export const resumeSchema = z.object({ resumeToken }).strict();
 export const roomCommandSchema = z.object({ requestId, expectedRevision: z.number().int().nonnegative(), command: commandSchema }).strict();
@@ -114,6 +116,7 @@ export const roomSchema = z.object({
   })).max(6),
   game: gameSchema.nullable(),
   unoGame: unoGameSchema.nullable().default(null),
+  unoStackDrawTwo: z.boolean().optional(),
   breakerSettings: breakerSettingsSchema.optional(),
   breakerGame: breakerGameSchema.nullable().optional(),
   turnTimer: z.object({ playerId: z.string().uuid(), expiresAt: z.number().int().nonnegative(), durationMs: z.number().int().positive() }).nullable().default(null),
@@ -122,7 +125,7 @@ export const roomSchema = z.object({
   requests: z.array(z.object({ playerId: z.string(), requestId: z.string(), revision: z.number().int(), kind: z.enum(['command', 'chat']) })),
   createdAt: z.number(), updatedAt: z.number(), writeId: z.string().default(''),
 }).superRefine((room, context) => {
-  if ((room.gameType !== 'tycoon' && room.game) || (room.gameType !== 'uno' && room.unoGame)
+  if ((room.gameType !== 'tycoon' && room.game) || (room.gameType !== 'uno' && (room.unoGame || room.unoStackDrawTwo !== undefined))
     || (room.gameType !== 'breaker' && (room.breakerGame || room.breakerSettings))) {
     context.addIssue({ code: 'custom', message: 'The saved game does not match its room type.' });
   }

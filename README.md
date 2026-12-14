@@ -69,7 +69,7 @@ Caddy requests the certificate and forwards HTTP to Bun and WebSocket traffic to
 
 Deshi Tycoon and UNO give the current human player 30 seconds to make a move. A valid move restarts the countdown for their next decision. The server stores and enforces the deadline. Refreshing, reconnecting, and other players' moves do not extend it. Change `GAME_CONFIG.turnTimeoutMs` in `packages/game/src/config.ts` to adjust the default.
 
-When time runs out, UNO draws one card and passes, or passes if the player already drew. Deshi Tycoon completes the inactive player's turn by rolling, declining purchases, and ending the turn, including extra rolls from doubles. The server applies normal rent, taxes, and jail rules. It does not buy properties or build for the inactive player. Automatic moves pause when all human players disconnect; a returning player resumes the saved game with its original deadline.
+When time runs out, UNO draws one card and passes, or passes if the player already drew. If a +2 stack is pending, the player draws the full stack and misses the turn. Deshi Tycoon completes the inactive player's turn by rolling, declining purchases, and ending the turn, including extra rolls from doubles. The server applies normal rent, taxes, and jail rules. It does not buy properties or build for the inactive player. Automatic moves pause when all human players disconnect; a returning player resumes the saved game with its original deadline.
 
 ## Deshi Tycoon rules
 
@@ -99,7 +99,8 @@ Each player receives seven cards from a 108-card deck. The first discard is a nu
 
 - Match the discard's color, number, or action symbol. A Wild lets you choose the next color.
 - Skip misses the next player. Reverse changes direction; with two players, it acts as a skip.
-- +2 and Wild +4 make the next player draw and miss their turn. Draw cards cannot stack.
+- By default, +2 and Wild +4 make the next player draw and miss their turn. Wild +4 never stacks.
+- Turn on **Stack +2 cards** before starting practice or creating a room. The host can also change this rule in the lobby. When you receive a +2, play a +2 of any color or draw the total and miss your turn. For example, green +2 on red +2 passes four cards to the next player. Green becomes the active color. A winning +2 makes the next player draw the full total immediately.
 - Wild +4 is legal only when you have no card of the current color. The server checks this rule, so there are no challenges.
 - You can draw one card even if you have a playable card. If the drawn card is playable, play it or pass. Otherwise, your turn ends automatically. After drawing, only the new card can be played.
 - With two cards left, turn on **Say UNO** before playing. If you forget, call **UNO!** before another player catches you. A catch adds two cards. The catch window closes at the next valid play, draw, pass, or resignation.

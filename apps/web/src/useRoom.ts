@@ -69,6 +69,7 @@ function savedEntry(gameType: GameType): Entry | null {
         ...('botCount' in input && typeof input.botCount === 'number' ? { botCount: input.botCount } : {}),
         ...('startingCash' in input && typeof input.startingCash === 'number' ? { startingCash: input.startingCash } : {}),
         // Preserve the exact create request on retry. The server validates the settings.
+        ...(gameType === 'uno' && 'unoStackDrawTwo' in input && typeof input.unoStackDrawTwo === 'boolean' ? { unoStackDrawTwo: input.unoStackDrawTwo } : {}),
         ...(gameType === 'breaker' && 'breakerSettings' in input ? { breakerSettings: input.breakerSettings as BreakerSettings } : {}),
       } };
     }

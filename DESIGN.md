@@ -108,7 +108,7 @@ The local hand overlaps and scrolls horizontally when necessary. At 760px and na
 
 ### Elevation & Depth
 
-Confirmed plays move a card from the local hand or opponent seat into the discard pile over 560ms. Keep the previous discard visible until the moving card lands. Initial loads and reconnects do not replay old moves. Reduced-motion mode updates the pile immediately.
+Confirmed plays move a card from the local hand or opponent seat into the discard pile over 560ms. Keep the previous discard visible until the moving card lands. Each draw sends staggered card backs from the draw pile to the receiving hand. A gold badge shows the number received at that seat. Initial loads and reconnects do not replay old moves. Reduced-motion mode keeps the badge and updates the cards immediately.
 
 Soft shadows lift the cards from the blue surface. Offset card layers give the draw pile physical depth. The recent-moves list opens above its control on a dark blue surface. Preserve visible keyboard focus and reduced-motion behavior.
 
@@ -118,7 +118,7 @@ Card faces use white rims, dark inset borders, and a large light diamond behind 
 
 ### Components
 
-Playable cards lift slightly and gain mint outlines. Hover or keyboard focus lifts an available card farther above its neighbors. Opponents show card backs and actual card counts. Current players receive a pale outline around their label. Color names accompany swatches and Wild choices.
+Playable cards lift slightly and gain mint outlines. Hover or keyboard focus lifts an available card farther above its neighbors. The local hand tightens before it scrolls. Opponents show fanned card backs and actual card counts. Current players receive a pale outline around their label. Color names accompany swatches and Wild choices. During +2 stacking, the draw pile shows the pending total in gold and the draw button names the penalty.
 
 Recent moves opens the newest five events, newest first. The latest event also appears below the local hand. The table's base colors, responsive layout, and artwork live in separate UNO stylesheets.
 
