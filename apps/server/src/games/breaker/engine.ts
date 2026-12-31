@@ -1,11 +1,10 @@
 import {
-  BREAKER_BOARD, BREAKER_BOOSTS, BREAKER_LEVELS, breakerBrickPosition, breakerPaddleAt,
+  BREAKER_BOARD, BREAKER_BOOSTS, BREAKER_LEVELS, BREAKER_TICK_MS as STEP_MS, breakerBrickPosition, breakerPaddleAt,
   type BreakerBall, type BreakerBoost, type BreakerGameView, type BreakerPlayerView, type BreakerSettings,
 } from '@deshi/game';
 import { z } from 'zod';
 import { RuleError } from '../../game';
 
-const STEP_MS = 1000 / 120;
 const STEP_SECONDS = STEP_MS / 1000;
 const MAX_BALLS = 6;
 const MAX_DROPS = 6;

@@ -10,6 +10,9 @@ export const DEFAULT_BREAKER_SETTINGS: BreakerSettings = {
   lives: 5, speed: 'classic', drops: 'normal', boosts: [...BREAKER_BOOSTS],
 };
 
+export const BREAKER_TICK_MS = 1000 / 120;
+export const BREAKER_FRAME_MS = 50;
+
 // Coordinates are in board units. Balls, drops and paddles use their centers on X.
 export const BREAKER_BOARD = {
   width: 360, height: 480,

@@ -1,6 +1,6 @@
 import { createHash, randomInt, randomUUID } from 'node:crypto';
 import type { BreakerGameView, BreakerInput, BreakerInputReply, CommandReply, CreateRoom, EnterReply, Failure, JoinRoom, RoomCommand, RoomView, SnapshotReply, TokenId } from '@deshi/game';
-import { DEFAULT_BREAKER_SETTINGS, GAME_CONFIG, STARTING_CASH, TOKENS } from '@deshi/game';
+import { BREAKER_FRAME_MS, DEFAULT_BREAKER_SETTINGS, GAME_CONFIG, STARTING_CASH, TOKENS } from '@deshi/game';
 import { z } from 'zod';
 import { applyAction, applyTradeAction, chooseBotAction, chooseBotTradeAction, createGame, gameView, RuleError, type GameState } from './game';
 import { roomCommandSchema, type PrivateSeat, type RoomDocument } from './schema';
@@ -23,7 +23,6 @@ type BreakerClock = {
   publishing: number;
   waitingPaddle?: number;
 };
-const FRAME_MS = 50;
 const CHECKPOINT_MS = 2000;
 const COLORS = ['#de714a', '#458e9a', '#8c75b7', '#5a966d', '#c29336', '#c5648b'];
 const BOT_NAMES = ['Shapla', 'Bengal Bot', 'Meghna', 'Padma', 'Jamuna'];
@@ -523,7 +522,7 @@ export class RoomService {
             await Bun.sleep(500);
           })
           .finally(() => { clock.busy = false; });
-      }, FRAME_MS),
+      }, BREAKER_FRAME_MS),
     };
     clock.timer.unref();
     this.breakerClocks.set(code, clock);

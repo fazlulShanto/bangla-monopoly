@@ -100,13 +100,14 @@ function Lane({
   const field = useRef<HTMLButtonElement>(null);
   const latest = useRef({ player, options });
   const controls = useRef<ReturnType<typeof installPaddleControls> | null>(null);
+  const renderer = useRef<ReturnType<typeof createBoardRenderer> | null>(null);
   const canControl = local && active && !paused && player.status === 'active';
   useLayoutEffect(() => {
     latest.current = { player, options };
   });
   useEffect(() => {
     if (!canControl || !field.current) return;
-    const inputs = installPaddleControls(field.current, () => latest.current.options, onLock);
+    const inputs = installPaddleControls(field.current, () => latest.current.options, onLock, paddle => renderer.current?.move(paddle));
     controls.current = inputs;
     return () => {
       controls.current = null;
@@ -115,15 +116,19 @@ function Lane({
   }, [canControl, onLock]);
 
   useLayoutEffect(() => {
-    const draw = createBoardRenderer(canvas.current!);
+    const board = createBoardRenderer(canvas.current!, local);
+    renderer.current = board;
     let frame: number;
     function render(now: number) {
-      draw(latest.current.player, now, !paused, controls.current?.frame(now));
+      board.draw(latest.current.player, latest.current.options.tick, now, !paused, controls.current?.frame(now));
       if (!paused) frame = requestAnimationFrame(render);
     }
     render(performance.now());
-    return () => cancelAnimationFrame(frame);
-  }, [paused]);
+    return () => {
+      renderer.current = null;
+      cancelAnimationFrame(frame);
+    };
+  }, [paused, local]);
 
   const { level, lives, serveMs, status } = player;
   const stage = BREAKER_LEVELS[level - 1];

@@ -34,6 +34,7 @@ export function pointerPosition(offset: number, fieldWidth: number, sensitivity 
 }
 
 export type SendInput = (x: number, launch: boolean) => Promise<boolean>;
+const inputPosition = (x: number) => Math.round(x * 10) / 10;
 
 // Keep the newest position when the connection is slow. A launch must survive
 // out-of-order delivery of concurrent movement requests.
@@ -45,7 +46,7 @@ export function paddleSender(send: SendInput) {
   let launch = false;
   let latest = 0;
   return {
-    move(x: number) { position = Math.round(x * 10) / 10; },
+    move(x: number) { position = inputPosition(x); },
     launch() { launch = true; sent = NaN; nextSend = 0; },
     flush(now: number) {
       if (pending >= 3 || now < nextSend || !Number.isFinite(position) || position === sent) return;
@@ -76,6 +77,7 @@ export function installPaddleControls(
   field: HTMLButtonElement,
   options: () => ControlOptions,
   onLock: (mode: MouseMode) => void,
+  onPointerMove: (paddle: LocalPaddle) => void,
 ) {
   const controller = new AbortController();
   const signal = controller.signal;
@@ -83,13 +85,17 @@ export function installPaddleControls(
   let paddle = { x: options().player.paddleX, seenTick: options().tick };
   const sender = paddleSender((x, launch) => options().send(x, launch, paddle.seenTick));
   const keys = new Set<string>();
-  let movedAt = -Infinity;
+  let movedAt: number | undefined;
   let lastFrame = performance.now();
   let touchId: number | null = null;
   let lastPointer = 'mouse';
-  let width = field.getBoundingClientRect().width;
-  const observer = new ResizeObserver(() => { width = field.getBoundingClientRect().width; });
+  let bounds = field.getBoundingClientRect();
+  const measure = () => { bounds = field.getBoundingClientRect(); };
+  const observer = new ResizeObserver(measure);
   observer.observe(field);
+  window.addEventListener('resize', measure, { signal });
+  window.addEventListener('scroll', measure, { signal, capture: true, passive: true });
+  field.addEventListener('pointerenter', measure, { signal });
 
   function move(next: number) {
     const { player, tick } = options();
@@ -105,9 +111,10 @@ export function installPaddleControls(
   }
   const locked = () => document.pointerLockElement === field;
   const moveTo = (event: PointerEvent) => {
+    const { left, width } = bounds;
     if (width <= 0) return;
-    const offset = event.clientX - field.getBoundingClientRect().left;
-    move(pointerPosition(offset, width, event.pointerType === 'mouse' ? options().sensitivity : 100));
+    move(pointerPosition(event.clientX - left, width, event.pointerType === 'mouse' ? options().sensitivity : 100));
+    onPointerMove(paddle);
   };
   field.addEventListener('pointerdown', event => {
     if (!event.isPrimary || event.button !== 0) return;
@@ -119,15 +126,28 @@ export function installPaddleControls(
     moveTo(event);
     serve();
   }, { signal });
+  // Browsers can deliver raw mouse input before the frame's pointermove.
+  // Ignore an older coalesced event if a newer sample already moved the paddle.
+  let lastRawTime = -Infinity;
+  field.addEventListener('pointerrawupdate', event => {
+    const pointer = event as PointerEvent;
+    if (pointer.pointerType !== 'mouse' || !pointer.isPrimary || locked()) return;
+    lastRawTime = pointer.timeStamp;
+    moveTo(pointer);
+  }, { signal, passive: true });
   field.addEventListener('pointermove', event => {
     if (!event.isPrimary || locked()) return;
-    if (event.pointerId === touchId || event.pointerType === 'mouse') moveTo(event);
+    if (event.pointerId === touchId || (event.pointerType === 'mouse' && event.timeStamp > lastRawTime)) moveTo(event);
+  }, { signal });
+  field.addEventListener('pointerleave', event => {
+    if (event.pointerType !== 'mouse' || !event.isPrimary || locked()) return;
+    if (event.clientX <= bounds.left || event.clientX >= bounds.left + bounds.width) moveTo(event);
   }, { signal });
   field.addEventListener('lostpointercapture', event => {
     if (touchId === event.pointerId) touchId = null;
   }, { signal });
   document.addEventListener('mousemove', event => {
-    if (locked() && width > 0) move(paddle.x + mouseDelta(event.movementX, width, options().sensitivity));
+    if (locked() && bounds.width > 0) move(paddle.x + mouseDelta(event.movementX, bounds.width, options().sensitivity));
   }, { signal });
   const unavailable = () => { if (!signal.aborted) onLock('unavailable'); };
   document.addEventListener('pointerlockchange', () => onLock(locked() ? 'locked' : 'unlocked'), { signal });
@@ -170,10 +190,12 @@ export function installPaddleControls(
       const player = options().player;
       const direction = Number(keys.has('ArrowRight') || keys.has('KeyD')) - Number(keys.has('ArrowLeft') || keys.has('KeyA'));
       if (direction) move(paddle.x + direction * dt * 420);
-      // Once the input settles, reconcile with respawns and changing paddle widths.
-      else if (now - movedAt > 280) {
+      // A delayed snapshot can still contain the position from before a fast sweep.
+      // Wait for the server to echo the move, rounded to the sender's precision.
+      else if (movedAt === undefined || (now - movedAt > 280 && inputPosition(paddle.x) === player.paddleX)) {
         paddle.x = player.paddleX;
         paddle.seenTick = options().tick;
+        movedAt = undefined;
       }
       paddle.x = clampPaddle(paddle.x, player.paddleWidth);
       sender.flush(now);
