@@ -119,7 +119,7 @@ export function trackEffects(scene, cars) {
     const target = enabled && player.power.pulse ? targetAhead(cars, player) : null
     marker.visible = !!target
     if (target) {
-      marker.position.copy(road(target.state[0]).point(target.state[1], target.bike ? 2.32 : 1.98))
+      marker.position.copy(road(target.state[0]).point(target.state[1], target.bike ? 1.86 : 1.98))
       marker.quaternion.copy(camera.quaternion)
       marker.scale.setScalar(0.63 + 0.08 * Math.sin(now * 9))
     }
@@ -151,7 +151,7 @@ export function trackEffects(scene, cars) {
 
 export function vehicleEffects(model, bike) {
   const jets = new T.Group()
-  model.root.add(jets)
+  ;(model.frame ?? model.root).add(jets)
   const flame = new T.ShaderMaterial({
     blending: T.AdditiveBlending,
     transparent: true,
@@ -162,15 +162,20 @@ export function vehicleEffects(model, bike) {
     fragmentShader:
       'varying vec2 v; void main(){float t=1.-v.y;gl_FragColor=vec4(mix(vec3(.01,.23,2.),vec3(.4,2.,4.),t*t),t*.74);}',
   })
-  for (const x of bike ? [-0.255, 0.255] : [-0.753, -0.581, 0.581, 0.753]) {
-    mesh(jets, new T.ConeGeometry(0.109, 1, 12, 1, true), flame, x, bike ? 0.47 : 0.31, 0.5).rotateX(
-      Math.PI / 2,
-    )
+  for (const x of bike ? [-0.275, 0.275] : [-0.753, -0.581, 0.581, 0.753]) {
+    mesh(
+      jets,
+      new T.ConeGeometry(bike ? 0.07 : 0.109, 1, 12, 1, true),
+      flame,
+      x,
+      bike ? 0.51 : 0.31,
+      0.5,
+    ).rotateX(Math.PI / 2)
   }
-  jets.position.z = bike ? 0.774 : 2.31
+  jets.position.z = bike ? 0.84 : 2.31
   const shield = mesh(model.root, new T.TorusGeometry(1, 0.014, 6, 48), glow(0x58fcff, 2), 0, 0.12, 0)
   shield.rotateX(-Math.PI / 2)
-  shield.scale.set(bike ? 0.68 : 1.28, bike ? 1.22 : 2.44, 1)
+  shield.scale.set(bike ? 0.68 : 1.28, bike ? 1.42 : 2.44, 1)
   return (p, now) => {
     jets.visible = !!p.burn
     jets.scale.z = (bike ? 1.11 : 1.55) + Math.sin(now * 81) * 0.21

@@ -37,8 +37,8 @@ class RaceJudge {
   private queued = new Map<number, RaceEvent[]>();
   private cursor = 0;
 
-  constructor({ players, course, vehicle }: Room) {
-    this.race.reset(players.length, course, vehicle);
+  constructor({ players, course, vehicle, humans }: Room) {
+    this.race.reset(players.length, course, vehicle, humans);
     this.controls = players.map(player => player.id ? 0 : AI);
   }
 

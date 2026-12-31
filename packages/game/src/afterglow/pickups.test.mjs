@@ -1,10 +1,12 @@
 import { test } from 'bun:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
+import { AI } from './constants.mjs'
 import { createRace } from './simulation.mjs'
 import {
   NITRO,
   PULSE,
+  FLASH,
   BURN,
   STUN,
   PROTECTION,
@@ -103,7 +105,25 @@ test('each circuit has its own route and a continuous join at the finish line', 
 })
 for (const { race, vehicle, id } of combinations) {
   test('six ' + vehicle + ' drivers complete two laps on ' + id, () => {
-    for (let i = 0; i < 120 * 225 && !race.cars.every((c) => c.finish); i++) race.tick()
+    const boosted = new Set(),
+      attacked = new Set()
+    for (let i = 0; i < 120 * 225 && !race.cars.every((c) => c.finish); i++) {
+      race.tick()
+      for (const car of race.cars) {
+        const p = car.power
+        if (p.burn === BURN) {
+          assert.ok(p.next >= 1 && p.nitro < 2)
+          boosted.add(car)
+        }
+        if (p.flash === FLASH) {
+          assert.ok(p.next >= 2 && p.pulse < 2)
+          assert.equal(race.cars[p.victim].power.stun, STUN)
+          attacked.add(car)
+        }
+      }
+    }
+    assert.equal(boosted.size, 6)
+    assert.ok(attacked.size >= 2)
     for (const car of race.cars) {
       assert.equal(car.bike, vehicle === 'bike')
       assert.ok(car.finish > 0 && car.state[0] >= circuit(id).length * 2)
@@ -111,3 +131,46 @@ for (const { race, vehicle, id } of combinations) {
     }
   })
 }
+
+test('AI spends its own stock, while a human temporarily on autopilot keeps theirs', () => {
+  const race = createRace(bytes)
+  race.reset(6, 'coast', 'gt', 1)
+  const commands = Array(6).fill(AI)
+  let usedNitro = false,
+    usedPulse = false
+  for (let tick = 0; tick < 1800; tick++) {
+    race.tick(commands)
+    const [human, ...bots] = race.cars
+    assert.equal(human.power.flash + human.power.burn, 0)
+    usedNitro ||= bots.some((c) => c.power.burn > 0)
+    usedPulse ||= bots.some((c) => c.power.flash > 0)
+  }
+  assert.ok(usedNitro && usedPulse)
+  assert.equal(race.cars[0].power.nitro, 2)
+  assert.ok(race.cars[0].power.pulse > 0)
+})
+test('a bot can knock out a human, but never fires into a shield or at an empty track', () => {
+  const race = createRace(bytes)
+  race.reset(2, 'harbor', 'gt', 1)
+  const [human, bot] = race.cars
+  for (let i = 0; i < 1199; i++) race.tick([0, AI])
+  bot.power.pulse = 1
+  bot.state[0] = human.state[0] - 12
+  const before = race.snapshot()
+  race.tick([0, AI])
+  assert.equal(human.power.stun, STUN)
+  assert.equal(bot.power.pulse, 0)
+  const after = race.snapshot()
+  race.restore(before)
+  race.tick([0, AI])
+  assert.deepEqual(race.snapshot(), after)
+  race.restore(before)
+  human.power.shield = 30
+  race.tick([0, AI])
+  assert.equal(human.power.stun, 0)
+  assert.equal(bot.power.pulse, 1)
+  race.restore(before)
+  human.state[0] = bot.state[0] - 12
+  race.tick([0, AI])
+  assert.equal(bot.power.pulse, 1)
+})

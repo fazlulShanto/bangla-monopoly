@@ -223,9 +223,9 @@ export async function launchRace(app, exit, sound) {
     course = room?.course ?? course
     vehicle = room?.vehicle ?? vehicle
     showCircuit(course)
-    view.configure(course, vehicle)
-    race.reset(room?.start ? room.players.length : 6, course, vehicle)
     seat = room?.start ? room.seat : 0
+    view.configure(course, vehicle, seat)
+    race.reset(room?.start ? room.players.length : 6, course, vehicle, room?.humans ?? 0)
     player = race.cars[seat]
     s = player.state
     lastRanking = ''
@@ -248,7 +248,7 @@ export async function launchRace(app, exit, sound) {
         : '') +
       '<div class="dash"><div><strong id="kmh">0</strong><span>KM/H</span><b id="gear">1</b></div><div class="tach"><div></div></div></div>' +
       '<div class="race-count"></div><div class="race-note" role="status"></div>' +
-      (automatic ? '' : inventory) +
+      inventory +
       (automatic
         ? '<div class="watching">AI driver</div>'
         : '<div class="pedals"><div>' +
@@ -258,6 +258,10 @@ export async function launchRace(app, exit, sound) {
           pad('ArrowDown', 'Brake') +
           pad('ArrowUp', 'Gas') +
           '</div></div>')
+    if (automatic) {
+      $('.inventory').inert = true
+      for (const key of root.querySelectorAll('.inventory kbd')) key.remove()
+    }
     screen.innerHTML = ''
     hud()
   }
@@ -276,7 +280,7 @@ export async function launchRace(app, exit, sound) {
       const names = ranking(online.room, race.standing, race.cars)
       if (names !== lastRanking) $('.online-standing').innerHTML = lastRanking = names
     }
-    if (!automatic) powerHud($, player, race.cars)
+    powerHud($, player, race.cars)
     const note = $('.race-note')
     if (now >= messageUntil) {
       const limit = sample(s[0] + s[3] * 0.28).limit
@@ -570,7 +574,6 @@ export async function launchRace(app, exit, sound) {
         now,
         dt,
         seat,
-        !automatic,
       )
       frames++
       span += elapsed

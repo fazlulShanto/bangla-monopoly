@@ -373,9 +373,16 @@
   display: none;
 }
 .watching {
-  bottom: 2%;
-  background: none;
-  color: #fff;
+  top: 5%;
+  left: 23%;
+  bottom: auto;
+  font-size: 11px;
+}
+@media (max-width: 740px) {
+  .watching {
+    top: 19%;
+    left: 50%;
+  }
 }
 .race[data-mode='pause'] .race-overlay {
   display: none;

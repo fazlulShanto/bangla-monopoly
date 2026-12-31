@@ -118,6 +118,8 @@ Drive through blue nitro bottles and red knockout charges. Each driver starts em
 Press **E** for 2.4 seconds of nitro. Press **F** to knock out the nearest eligible driver up to 55 m ahead.
 If there is no target, you keep the charge. The driver recovers after 1.6 seconds and gets a 2.4-second shield.
 On touchscreens, tap **Nitro** or **KO** while driving.
+AI rivals steer toward reachable pickups, boost on clear stretches and knock out drivers ahead.
+**Watch AI** displays the driver's inventory. Temporary autopilot saves your charges during a multiplayer pause.
 
 For a private race, choose **Multiplayer → Create lobby**. Copy the code or the invite link.
 Links open `/games/afterglow?room=ABCDEF` with the code filled in. Friends enter a driver name and select **Join lobby**.

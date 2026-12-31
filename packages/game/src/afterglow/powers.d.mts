@@ -1,5 +1,6 @@
 export const NITRO: 256;
 export const PULSE: 512;
+export const FLASH: number;
 export const STUN: number;
 export const BURN: number;
 export const PROTECTION: number;

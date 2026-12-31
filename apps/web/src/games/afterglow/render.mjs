@@ -182,8 +182,9 @@ export async function renderRace(canvas, cars) {
   scene.add(ambient)
   let models = [],
     currentCourse,
-    currentVehicle
-  function configure(course, vehicleId) {
+    currentVehicle,
+    detailSeat
+  function configure(course, vehicleId, localSeat) {
     if (currentCourse !== course) {
       disposeScene(terrain, [asphaltTex, normalTex, rockTex])
       terrain.clear()
@@ -201,14 +202,15 @@ export async function renderRace(canvas, cars) {
       ambient.intensity = city ? 0.68 : alpine ? 1.23 : 0.63
       currentCourse = course
     }
-    if (currentVehicle !== vehicleId) {
+    if (currentVehicle !== vehicleId || (vehicleId === 'bike' && localSeat !== detailSeat)) {
+      detailSeat = localSeat
       for (const m of models) {
         scene.remove(m.root)
         disposeScene(m.root)
       }
       const bike = vehicleId === 'bike'
       models = colors.map((color, i) => {
-        const m = (bike ? superbike : vehicle)(color, i === 0)
+        const m = bike ? superbike(color, i === localSeat, i + 1) : vehicle(color, i === 0)
         m.effects = vehicleEffects(m, bike)
         scene.add(m.root)
         return m
@@ -226,6 +228,8 @@ export async function renderRace(canvas, cars) {
   key.shadow.normalBias = 0.021
   key.shadow.camera.updateProjectionMatrix()
   scene.add(key, key.target)
+  const fill = new T.PointLight(0xd7eaff, 0, 9)
+  scene.add(fill)
   const fx = film(renderer)
   const trail = spray(scene)
   function resize() {
@@ -243,14 +247,14 @@ export async function renderRace(canvas, cars) {
   resize()
   let cameraDirection = null,
     rush = 0
-  function draw(mode, now, dt, seat = 0, manual = true) {
+  function draw(mode, now, dt, seat = 0) {
     const s = cars[seat].state
     const f = road(s[0])
     const position = f.point(s[1], 0.038)
     const forward = f.forward.clone().applyAxisAngle(f.up, -s[2])
     for (const [index, m] of models.entries()) {
       // Put the high-detail mesh on the local car while keeping the canonical grid order.
-      const i = index === 0 ? seat : index === seat ? 0 : index
+      const i = currentVehicle === 'bike' ? index : index === 0 ? seat : index === seat ? 0 : index
       if (!cars[i]) {
         m.root.visible = false
         continue
@@ -266,7 +270,7 @@ export async function renderRace(canvas, cars) {
         new T.Matrix4().makeBasis(axis.right, axis.up, axis.forward.clone().negate()),
       )
       m.root.rotateY(-state[2])
-      m.update(state)
+      m.update(state, cars[i].power)
       m.effects(cars[i].power, now)
     }
     const around = mode === 'intro' || mode === 'finish'
@@ -281,14 +285,30 @@ export async function renderRace(canvas, cars) {
     cameraDirection.lerp(forward, 1 - Math.exp(-dt * 6.8)).normalize()
     const bike = currentVehicle === 'bike'
     if (around) {
-      const angle = mode === 'finish' ? now * 0.38 : 0.36 + Math.sin(now * 0.29) * 0.157
+      const angle =
+        mode === 'finish'
+          ? now * 0.38
+          : bike
+            ? 0.84 + Math.sin(now * 0.27) * 0.22
+            : 0.36 + Math.sin(now * 0.29) * 0.157
       camera.position
         .copy(position)
-        .addScaledVector(f.forward, -Math.cos(angle) * (vertical ? 9.45 : 6.56) * (bike ? 0.73 : 1))
-        .addScaledVector(f.right, Math.sin(angle) * (vertical ? 9.45 : 6.56) * (bike ? 0.73 : 1))
-        .addScaledVector(up, 1.27 + 0.26 * Math.sin(now * 0.29))
-      const target = position.clone().addScaledVector(up, vertical ? 1.47 : 0.91)
-      if (mode === 'intro') target.addScaledVector(f.right, vertical ? -0.38 : -1.19)
+        .addScaledVector(f.forward, -Math.cos(angle) * (vertical ? 9.45 : 6.56) * (bike ? 0.67 : 1))
+        .addScaledVector(f.right, Math.sin(angle) * (vertical ? 9.45 : 6.56) * (bike ? 0.67 : 1))
+        .addScaledVector(
+          up,
+          bike ? 1.03 + 0.115 * Math.sin(now * 0.29) : 1.27 + 0.26 * Math.sin(now * 0.29),
+        )
+      const target = position
+        .clone()
+        .addScaledVector(up, vertical ? (bike ? 1.31 : 1.47) : bike ? 0.716 : 0.91)
+      if (mode === 'intro') {
+        if (bike)
+          target
+            .addScaledVector(f.right, -Math.cos(angle) * (vertical ? 0 : 0.84))
+            .addScaledVector(f.forward, -Math.sin(angle) * (vertical ? 0 : 0.84))
+        else target.addScaledVector(f.right, vertical ? -0.38 : -1.19)
+      }
       camera.lookAt(target)
       camera.fov = vertical ? 51 : 36
     } else if (mode === 'hood') {
@@ -302,8 +322,8 @@ export async function renderRace(canvas, cars) {
       const far = mode === 'far'
       camera.position
         .copy(position)
-        .addScaledVector(cameraDirection, far ? -9 : -6.08 - speed * 0.52)
-        .addScaledVector(up, far ? 4.61 : 2.21 + speed * 0.24)
+        .addScaledVector(cameraDirection, far ? -9 : (bike ? -5.13 : -6.08) - speed * 0.52)
+        .addScaledVector(up, far ? 4.61 : (bike ? 1.83 : 2.21) + speed * 0.24)
       const aim = road(s[0] + 13).point(s[1], 0.88)
       const target = position.clone().addScaledVector(forward, 13).lerp(aim, 0.52)
       if (vertical) target.lerp(position.clone().addScaledVector(cameraDirection, 13), 0.48)
@@ -314,12 +334,21 @@ export async function renderRace(canvas, cars) {
     rush = around ? 0 : rush + ((cars[seat].power.burn ? 1 : 0) - rush) * (1 - Math.exp(-dt * 8))
     camera.fov += rush * 10
     camera.updateProjectionMatrix()
-    effects(cars[seat], now, !around && manual, camera)
+    effects(cars[seat], now, !around, camera)
+    fill.visible = bike
+    if (bike) {
+      fill.position
+        .copy(position)
+        .addScaledVector(f.right, 1.85)
+        .addScaledVector(f.forward, -1.6)
+        .addScaledVector(up, 3.4)
+      fill.intensity = currentCourse === 'harbor' ? 21 : 10
+    }
     const focus = position.clone().addScaledVector(f.forward, 19)
     key.target.position.copy(focus)
     key.position.copy(focus).addScaledVector(sun, 136)
     water.uniforms.t.value = now
-    trail(models[0].root, s, dt)
+    trail(models[bike ? seat : 0].root, s, dt)
     fx.draw(scene, camera, s)
   }
   return {

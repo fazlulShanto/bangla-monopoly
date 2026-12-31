@@ -108,11 +108,16 @@ pub fn driver(mut s: [f64], keys: u16, curve: f64, grade: f64, bank: f64, ahead:
     if bike && brake == 0.0 && hand == 0.0 {
         s[3] += bike_pull(speed, gas)
     }
-    if nitro && brake == 0.0 {
-        let thrust = 9.2 * std.f64.clamp((80.0 - speed) / 18.0, 0.0, 1.0)
-        s[3] += thrust * DT
-        s[7] += thrust * DT * 9.0
-    }
+    if nitro && brake == 0.0 { boost(mut s) }
+}
+
+// Continuous AI steering and keyboard controls use the same nitro impulse.
+@export("boost")
+pub fn boost(mut s: [f64]) {
+    if s.len() != 16 { return }
+    let thrust = 9.2 * std.f64.clamp((80.0 - s[3]) / 18.0, 0.0, 1.0)
+    s[3] += thrust * DT
+    s[7] += thrust * DT * 9.0
 }
 
 priv fn advance(mut s: [f64], throttle: f64, brake: f64, angle: f64, response: f64, hand: f64, curve: f64, grade: f64, bank: f64) {
@@ -198,7 +203,7 @@ pub fn contact(mut a: [f64], mut b: [f64], gap: f64) {
 
 @export("bike_contact")
 pub fn bike_contact(mut a: [f64], mut b: [f64], gap: f64) {
-    separate(mut a, mut b, gap, 2.28, 0.86)
+    separate(mut a, mut b, gap, 2.63, 0.86)
 }
 
 priv fn separate(mut a: [f64], mut b: [f64], gap: f64, wheel_length: f64, span: f64) {

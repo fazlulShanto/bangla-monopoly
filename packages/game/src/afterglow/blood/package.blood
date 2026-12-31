@@ -2,5 +2,5 @@ Package {
     name: "afterglow"
     version: "0.1.0"
     caps: []
-    ffi: Ffi { symbols: ["drive", "driver", "contact", "bike_contact", "bike_drive"] }
+    ffi: Ffi { symbols: ["drive", "driver", "contact", "bike_contact", "bike_drive", "boost"] }
 }

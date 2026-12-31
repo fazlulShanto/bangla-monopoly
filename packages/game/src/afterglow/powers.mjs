@@ -59,7 +59,7 @@ export function collect(car, length) {
   const p = car.power
   const gate = gates[p.next % gates.length]
   const at = gateLocation(p.next, length)
-  if (car.finish || car.state[0] + (car.bike ? 1.15 : 2.2) < at) return
+  if (car.finish || car.state[0] + (car.bike ? 1.315 : 2.2) < at) return
   p.next++
   if (p.stun) return
   for (const slot of gate.slots) {
