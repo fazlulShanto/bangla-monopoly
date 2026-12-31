@@ -4,6 +4,8 @@ import { dirname, extname, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { Failure } from '@deshi/game';
 import { z } from 'zod';
+import { raceCommandSchema } from '@deshi/game/afterglow/protocol.ts';
+import { RaceError, RaceRooms } from './games/afterglow/rooms';
 import { RoomService, type Credentials } from './rooms';
 import { breakerInputSchema, createSchema, joinSchema, resumeSchema, roomCommandSchema } from './schema';
 import { configuredRealtime, type RealtimeGateway } from './realtime';
@@ -11,6 +13,7 @@ import { MemoryRoomStore, MongoRoomStore, type RoomStore } from './store';
 
 const DEFAULT_DIST = resolve(dirname(fileURLToPath(import.meta.url)), '../../web/dist');
 const CONTENT_TYPES: Record<string, string> = {
+  '.wasm': 'application/wasm', '.hdr': 'application/octet-stream',
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
   '.json': 'application/json; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg',
   '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.ico': 'image/x-icon', '.woff': 'font/woff', '.woff2': 'font/woff2',
@@ -57,13 +60,15 @@ function allowedOrigin(request: Request): boolean {
 export async function createApp(options: { store: RoomStore; realtime?: RealtimeGateway; port?: number; host?: string; webDist?: string; botDelay?: number }) {
   const dist = resolve(options.webDist ?? DEFAULT_DIST);
   const realtime = options.realtime ?? configuredRealtime();
+  const races = new RaceRooms(realtime);
   const rooms = new RoomService(options.store, realtime, options.botDelay);
   const rates = new Map<string, { count: number; start: number }>();
-  function consume(request: Request, address: string, lane: 'entry' | 'command' | 'breaker'): boolean {
+  function consume(request: Request, address: string, lane: 'entry' | 'command' | 'breaker' | 'race'): boolean {
     const key = `${lane}:${lane === 'entry' ? address : createHash('sha256').update(request.headers.get('authorization') ?? address).digest('hex')}`;
     const now = Date.now();
-    const duration = lane === 'breaker' ? 1000 : 60_000;
-    const limit = lane === 'breaker' ? 90 : lane === 'entry' ? 120 : 240;
+    const fast = lane === 'breaker' || lane === 'race';
+    const duration = fast ? 1000 : 60_000;
+    const limit = fast ? 90 : lane === 'entry' ? 120 : 240;
     let rate = rates.get(key);
     if (!rate || now - rate.start >= duration) { rate = { count: 0, start: now }; rates.set(key, rate); }
     rate.count += 1;
@@ -86,6 +91,14 @@ export async function createApp(options: { store: RoomStore; realtime?: Realtime
           if (request.method !== 'POST') return json({ ok: false, code: 'NOT_FOUND', message: 'Endpoint not found.' } satisfies Failure, 404);
           const length = Number(request.headers.get('content-length') ?? 0);
           if (length > 16_384) return json(invalidInput('The request is too large.'), 413);
+          if (url.pathname === '/api/afterglow') {
+            const cmd = await body(request, raceCommandSchema);
+            const lane = cmd.op === 'create' || cmd.op === 'join' ? 'entry' : 'race';
+            if (!consume(request, currentServer.requestIP(request)?.address ?? 'unknown', lane)) {
+              return reply({ ok: false, code: 'RATE_LIMIT', message: 'A little too fast. Try again in a moment.' } satisfies Failure);
+            }
+            return json({ room: races.handle(credentials(request).resumeToken, cmd) });
+          }
           const entry = url.pathname === '/api/rooms' || url.pathname === '/api/rooms/join' || url.pathname === '/api/session/resume';
           const lane = entry ? 'entry' : url.pathname === '/api/breaker/input' ? 'breaker' : 'command';
           if (!consume(request, currentServer.requestIP(request)?.address ?? 'unknown', lane)) return reply({ ok: false, code: 'RATE_LIMIT', message: 'A little too fast. Try again in a moment.' } satisfies Failure);
@@ -101,6 +114,9 @@ export async function createApp(options: { store: RoomStore; realtime?: Realtime
               if (!request.headers.get('content-type')?.startsWith('application/x-www-form-urlencoded')) return json(invalidInput('Send a Pusher authorization form.'), 400);
               const parsed = authFormSchema.safeParse(Object.fromEntries(new URLSearchParams(await request.text())));
               if (!parsed.success) return json(invalidInput('Invalid Pusher authorization form.'), 400);
+              if (races.authorize(credentials(request).resumeToken, parsed.data.channel_name)) {
+                return json(realtime.authorize(parsed.data.socket_id, parsed.data.channel_name));
+              }
               const session = await rooms.authorize(credentials(request));
               if (!session.ok || session.channel !== parsed.data.channel_name) return json({ ok: false, code: 'FORBIDDEN', message: 'This channel is not available to this connection.' } satisfies Failure, 403);
               return json(realtime.authorize(parsed.data.socket_id, session.channel));
@@ -122,8 +138,13 @@ export async function createApp(options: { store: RoomStore; realtime?: Realtime
         let content: Buffer;
         try { content = await readFile(file); } catch { return new Response('Build the web app with bun run build.', { status: 404, headers: SECURITY_HEADERS }); }
         const extension = extname(file);
-        return new Response(request.method === 'HEAD' ? null : new Uint8Array(content), { headers: { ...SECURITY_HEADERS, 'Content-Type': CONTENT_TYPES[extension] ?? 'application/octet-stream', 'Content-Length': String(content.length), 'Cache-Control': extension === '.html' ? 'no-cache' : pathname.startsWith('/assets/') ? 'public, max-age=31536000, immutable' : 'public, max-age=3600' } });
+        const headers = { ...SECURITY_HEADERS };
+        if (extension === '.html' && pathname.replace(/\/+$/, '') === '/games/afterglow') {
+          headers['Content-Security-Policy'] = headers['Content-Security-Policy'].replace("script-src 'self'", "script-src 'self' 'wasm-unsafe-eval'");
+        }
+        return new Response(request.method === 'HEAD' ? null : new Uint8Array(content), { headers: { ...headers, 'Content-Type': CONTENT_TYPES[extension] ?? 'application/octet-stream', 'Content-Length': String(content.length), 'Cache-Control': extension === '.html' ? 'no-cache' : pathname.startsWith('/assets/') ? 'public, max-age=31536000, immutable' : 'public, max-age=3600' } });
       } catch (error) {
+        if (error instanceof RaceError) return json({ error: error.message }, 400);
         if (error instanceof InputError) return reply(invalidInput(error.message));
         console.error(JSON.stringify({ event: 'http_request_failed', error: error instanceof Error ? error.name : 'UnknownError' }));
         return json({ ok: false, code: 'STORAGE_UNAVAILABLE', message: 'The request could not be completed. Try again.' } satisfies Failure, 503);
@@ -131,7 +152,7 @@ export async function createApp(options: { store: RoomStore; realtime?: Realtime
     },
   });
   let closed = false;
-  return { port: server.port, rooms, async close(): Promise<void> { if (closed) return; closed = true; await server.stop(); await rooms.close(); await options.store.close(); } };
+  return { port: server.port, rooms, async close(): Promise<void> { if (closed) return; closed = true; await server.stop(); races.close(); await rooms.close(); await options.store.close(); } };
 }
 
 export async function configuredStore(): Promise<RoomStore> {

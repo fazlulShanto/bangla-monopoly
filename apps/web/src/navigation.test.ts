@@ -1,7 +1,15 @@
 import { describe, expect, test } from 'bun:test';
-import { isBreakerPage, isTycoonPage, isUnoPage } from './navigation';
+import { isAfterglowPage, isBreakerPage, isTycoonPage, isUnoPage } from './navigation';
 
 describe('game navigation', () => {
+  test('Afterglow accepts direct links and race invites without taking over other games', () => {
+    const invite = new URL('https://example.test/games/afterglow/?room=ABCDEF');
+    expect(isAfterglowPage(invite)).toBe(true);
+    expect(isAfterglowPage(new URL('https://example.test/games/afterglow'))).toBe(true);
+    expect(isAfterglowPage(new URL('https://example.test/?room=ABCDEF'))).toBe(false);
+    expect(isTycoonPage(invite) || isUnoPage(invite) || isBreakerPage(invite)).toBe(false);
+  });
+
   test('opens the game catalogue at the home address', () => {
     expect(isTycoonPage(new URL('https://example.test/'))).toBe(false);
   });

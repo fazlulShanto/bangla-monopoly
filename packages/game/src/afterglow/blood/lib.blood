@@ -1,0 +1,166 @@
+namespace afterglow
+
+// Road coordinates (metres, seconds, radians). Positive lateral and yaw are right.
+// State: distance, offset, heading error, forward/lateral velocity, yaw rate,
+// rack angle, filtered longitudinal/lateral acceleration, scrub, gear, rpm,
+// shift time, brake pressure, impact speed, travelled wheel distance.
+priv const DT: f64 = 1.0 / 120.0
+priv const MASS: f64 = 1380.0
+priv const FRONT: f64 = 1.24
+priv const REAR: f64 = 1.46
+priv const BASE: f64 = FRONT + REAR
+
+// Smooth brush-force saturation. Longitudinal demand consumes the same grip budget.
+priv fn corner(slip: f64, load: f64, thrust: f64) -> f64 {
+    let available = std.f64.sqrt(std.f64.max(0.0, load * load - thrust * thrust))
+    let k = slip * 18.5
+    available * k / std.f64.sqrt(1.0 + k * k)
+}
+
+priv fn ratio(gear: f64) -> f64 {
+    if gear < 1.5 { return 12.0 }
+    if gear < 2.5 { return 8.15 }
+    if gear < 3.5 { return 5.94 }
+    if gear < 4.5 { return 4.54 }
+    if gear < 5.5 { return 3.65 }
+    2.98
+}
+
+// One 120 Hz step. The track supplies curvature, vertical grade and banking at this car.
+@export("drive")
+pub fn drive(mut s: [f64], throttle: f64, brake: f64, steer: f64, hand: f64, curve: f64, grade: f64, bank: f64) {
+    if s.len() != 16 { return }
+    let angle = steer * 0.53 / (1.0 + 0.0075 * s[3] * s[3])
+    advance(mut s, throttle, brake, angle, 7.5, hand, curve, grade, bank)
+}
+
+// Keyboard and touch use identical recorded inputs. The rack responds quickly to
+// a press. Heading correction takes over on release so it cannot fight the driver.
+@export("driver")
+pub fn driver(mut s: [f64], keys: u8, curve: f64, grade: f64, bank: f64, ahead: f64, limit: f64) {
+    if s.len() != 16 { return }
+    let gas: f64 = if keys & 1 != 0 { 1.0 } else { 0.0 }
+    let brake: f64 = if keys & 2 != 0 { 1.0 } else { 0.0 }
+    let left: f64 = if keys & 4 != 0 { 1.0 } else { 0.0 }
+    let right: f64 = if keys & 8 != 0 { 1.0 } else { 0.0 }
+    let hand: f64 = if keys & 16 != 0 { 1.0 } else { 0.0 }
+    let speed = s[3]
+    let lock = 0.43 / (1.0 + 0.0036 * speed * speed)
+    let angle = (right - left) * lock
+    if keys & 32 != 0 && hand == 0.0 {
+        let slow = std.f64.clamp((speed - limit) * 0.38, 0.0, 0.9)
+        brake = std.f64.max(brake, slow)
+        gas *= 1.0 - slow
+        if right == left {
+            let error = s[2] + 0.25 * s[4] / std.f64.max(10.0, speed)
+            let settle = -error * 0.82 - (s[5] - ahead * speed) * 0.121
+            angle = std.f64.clamp(settle, -lock, lock)
+        } else {
+            let direction = right - left
+            let across = (speed * s[2] + s[4]) * direction
+            let target = (4.8 - across) * 0.026 - (s[5] - ahead * speed) * direction * 0.11
+            angle = direction * std.f64.clamp(target + direction * ahead * 2.7, -lock, lock)
+            // Leave front tire grip for steering even with the accelerator held.
+            gas *= 1.0 - 0.35 * std.f64.clamp(speed / 23.0, 0.0, 1.0)
+        }
+    }
+    advance(mut s, gas, brake, angle, 14.0, hand, curve, grade, bank)
+}
+
+priv fn advance(mut s: [f64], throttle: f64, brake: f64, angle: f64, response: f64, hand: f64, curve: f64, grade: f64, bank: f64) {
+    let u = s[3]
+    let v = s[4]
+    let yaw = s[5]
+    let gravel = std.f64.abs(s[1]) > 6.25
+    let grip: f64 = if gravel { 0.62 } else { 1.17 }
+    let gear = std.f64.max(1.0, s[10])
+    let rpm = u * 28.94 * ratio(gear)
+    s[12] = std.f64.max(0.0, s[12] - DT)
+    if s[12] <= 0.0 {
+        if rpm > 7650.0 && gear < 6.0 {
+            gear += 1.0
+            s[12] = 0.115
+        } else if rpm < 3950.0 && gear > 1.0 {
+            gear -= 1.0
+            s[12] = 0.085
+        }
+    }
+    s[10] = gear
+    s[11] = std.f64.max(980.0 + 1350.0 * throttle, u * 28.94 * ratio(gear))
+    let band = (s[11] - 5200.0) / 5200.0
+    let power = if s[12] > 0.04 { 0.2 } else { 1.0 }
+    let thrust = throttle * power * 440.0 * (1.0 - 0.36 * band * band) * ratio(gear) / 0.33
+    let delta = s[6] + (angle - s[6]) * DT * response
+    s[6] = delta
+    s[13] += (brake - s[13]) * DT * 22.0
+    let weight = MASS * 9.81 + 0.69 * u * u
+    let front_load = (weight * REAR - MASS * 0.49 * s[7]) / BASE
+    let f = grip * front_load
+    let r = grip * (weight - front_load) * (1.0 - hand * 0.68)
+    let stop = s[13] * 17100.0
+    let fx = std.f64.clamp(thrust * 0.34 - stop * 0.605, -0.93 * f, 0.91 * f)
+    let rx = std.f64.clamp(thrust * 0.66 - stop * 0.395 - hand * 4100.0, -0.96 * r, 0.94 * r)
+    let rolling = if gravel { 1040.0 + u * 51.0 } else { 198.0 }
+    let drag = 0.47 * u * u + rolling + (1.0 - throttle) * 10.0 * u
+    let speed = std.f64.max(3.5, u)
+    let front_slip = delta - std.f64.atan((v + FRONT * yaw) / speed)
+    let rear_slip = std.f64.atan((REAR * yaw - v) / speed)
+    let fy = corner(front_slip, f, fx) + fx * delta
+    let ry = corner(rear_slip * 1.11, r, rx)
+    let ax = (fx + rx - drag - fy * delta) / MASS - 9.81 * grade
+    let ay = (fy + ry) / MASS + 9.81 * bank
+    s[3] = std.f64.clamp(u + (ax + yaw * v) * DT, 0.0, 88.0)
+    // Blend to rolling kinematics near rest, where slip angle is ill-conditioned.
+    let blend = std.f64.clamp((u - 2.0) / 4.0, 0.0, 1.0)
+    let slow_yaw = u * delta / BASE
+    s[4] = blend * (v + (ay - yaw * u) * DT) + (1.0 - blend) * REAR * slow_yaw
+    s[5] = blend * (yaw + ((fy * FRONT - ry * REAR) / 2240.0 - 1.05 * yaw + 0.21 * v * (1.0 - hand)) * DT) + (1.0 - blend) * slow_yaw
+    s[7] += ((if s[3] > 0.0 { ax } else { 0.0 }) - s[7]) * DT * 9.0
+    s[8] += (ay - s[8]) * DT * 8.0
+    s[9] = std.f64.max(std.f64.abs(front_slip), std.f64.abs(rear_slip)) * blend
+    let sn = std.f64.sin(s[2])
+    let cs = std.f64.cos(s[2])
+    let forward = (u * cs - v * sn) / std.f64.max(0.55, 1.0 - curve * s[1])
+    let lateral = u * sn + v * cs
+    s[0] += forward * DT
+    s[1] += lateral * DT
+    s[2] += (s[5] - curve * forward) * DT
+    s[14] = std.f64.max(0.0, s[14] - DT * 36.0)
+    s[15] += u * DT
+    // Barrier impulse removes normal speed and allows a glancing slide.
+    let side: f64 = if s[1] < 0.0 { -1.0 } else { 1.0 }
+    let edge = 7.08 - std.f64.abs(sn) * 0.98
+    if s[1] * side > edge {
+        s[1] = side * edge
+        if lateral * side > 0.0 {
+            s[14] = std.f64.max(s[14], std.f64.abs(lateral))
+            s[3] = std.f64.max(0.0, u * cs - v * sn - std.f64.abs(lateral) * 0.35)
+            s[4] = -lateral * 0.22
+            s[5] = -side * 0.11
+            s[2] = -side * 0.037
+        }
+    }
+}
+
+// Equal-mass contacts. Separate along the shallower axis and only impulse closing cars.
+@export("contact")
+pub fn contact(mut a: [f64], mut b: [f64], gap: f64) {
+    if a.len() != 16 || b.len() != 16 { return }
+    let dx = b[1] - a[1]
+    let depth = 4.45 - std.f64.abs(gap)
+    let width = 1.93 - std.f64.abs(dx)
+    if depth <= 0.0 || width <= 0.0 { return }
+    let along = depth < width
+    let sign: f64 = if (if along { gap } else { dx }) >= 0.0 { 1.0 } else { -1.0 }
+    let axis: u64 = if along { 0 } else { 1 }
+    let correction = sign * std.f64.min(depth, width) * 0.5
+    a[axis] -= correction
+    b[axis] += correction
+    let closing = sign * (a[axis + 3] - b[axis + 3])
+    if closing <= 0.0 { return }
+    let impulse = sign * 0.61 * closing
+    a[axis + 3] -= impulse
+    b[axis + 3] += impulse
+    a[14] = std.f64.max(a[14], closing)
+    b[14] = std.f64.max(b[14], closing)
+}

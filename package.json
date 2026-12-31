@@ -25,6 +25,7 @@
     "pusher-js": "^8.6.0",
     "react": "latest",
     "react-dom": "latest",
+    "three": "0.180.0",
     "zod": "^4.1.0"
   },
   "devDependencies": {

@@ -6,7 +6,7 @@
 web
 
 ## Stack
-React with TypeScript for the frontend. Bun handles HTTP game commands. Self-hosted Soketi uses the Pusher protocol for realtime updates and Redis for its adapter. MongoDB stores games. Both apps live in one repository. Docker Compose prepares deployment to a VPS.
+React with TypeScript for the frontend. Bun handles HTTP game commands. Self-hosted Soketi uses the Pusher protocol for realtime updates and Redis for its adapter. MongoDB stores the board, card and brick games. Afterglow uses Three.js and a shared Blood WebAssembly engine. Its temporary races run in the Bun process. Both apps live in one repository. Docker Compose prepares deployment to a VPS.
 
 ## Users
 Friends who want to play games together online.

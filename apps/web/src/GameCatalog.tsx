@@ -1,4 +1,5 @@
 import { ArrowRight, Dices, UsersRound } from 'lucide-react';
+import afterglowCover from './games/afterglow/cover.png';
 import { UnoShowcase } from './games/uno/UnoCards';
 import { BreakerShowcase } from './games/breaker/BreakerArt';
 import './game-catalog.css';
@@ -27,11 +28,20 @@ const games = [{
   name: 'Brick Breaker',
   href: '/games/brick-breaker',
   art: <BreakerShowcase compact />,
-  isNew: true,
   edition: 'Five-level arcade race',
   players: '1–3 players',
   genre: 'Arcade race',
   description: 'Smash bricks, catch power-ups, and race your friends through five levels.',
+}, {
+  id: 'afterglow',
+  name: 'Afterglow',
+  href: '/games/afterglow',
+  art: <img src={afterglowCover} alt="" />,
+  isNew: true,
+  edition: 'Cape Sol Circuit',
+  players: '1–6 players',
+  genre: '3D racing',
+  description: 'Chase the sunset over two coastal laps. Race friends or take on AI drivers.',
 }];
 
 export default function GameCatalog() {
@@ -53,7 +63,7 @@ export default function GameCatalog() {
           {games.map((game) => <a className={`game-card game-card--${game.id}`} href={game.href} key={game.id}>
             <div className={`game-card-art game-card-art-${game.id}`}>
               {game.art}<span>{game.edition}</span>
-              {game.isNew && <span className="bb-catalog-new">NEW</span>}
+              {game.isNew && <span className="catalog-new">NEW</span>}
             </div>
             <div className="game-card-content">
               <div className="game-card-meta"><span><UsersRound size={15} />{game.players}</span><span>{game.genre}</span></div>

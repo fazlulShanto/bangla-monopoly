@@ -1,3 +1,7 @@
+export function isAfterglowPage(location: Pick<Location, 'pathname'>): boolean {
+  return location.pathname.replace(/\/+$/, '') === '/games/afterglow';
+}
+
 export function isTycoonPage(location: Pick<Location, 'pathname' | 'search'>): boolean {
   const pathname = location.pathname.replace(/\/+$/, '') || '/';
   return pathname === '/games/deshi-tycoon'

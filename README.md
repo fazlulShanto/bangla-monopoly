@@ -1,6 +1,6 @@
 # Deshi Tycoon
 
-Choose Deshi Tycoon, UNO, or Brick Breaker for game night. Create a private room and share its link. Deshi Tycoon and UNO support two to six players, including bots. Brick Breaker supports solo play and races for up to three people.
+Choose Deshi Tycoon, UNO, Brick Breaker, or Afterglow for game night. Create a private room and share its link. Deshi Tycoon and UNO support two to six players, including bots. Brick Breaker supports solo play and races for up to three people. Afterglow is a 3D race for one to six drivers.
 
 The forty-space board uses Bangladesh cities, airports, and landmarks. Mymensingh is the first property after Go. Dhaka is the most expensive property at ৳450, followed by Chittagong at ৳400 and Cox's Bazar at ৳350. Kuakata Sea Beach is the vacation square. Game money uses taka.
 
@@ -15,7 +15,7 @@ docker compose up -d soketi
 bun run dev
 ```
 
-Open [the game catalogue](http://localhost:5173) and choose [Deshi Tycoon](http://localhost:5173/games/deshi-tycoon), [UNO](http://localhost:5173/games/uno), or [Brick Breaker](http://localhost:5173/games/brick-breaker). Room invite links open the correct game's lobby directly. The frontend runs directly under Vite on port 5173. Bun handles the game API on port 3001. Soketi runs in Docker on port 6001. Vite forwards API requests to Bun and Pusher WebSocket connections to Soketi.
+Open [the game catalogue](http://localhost:5173) and choose [Deshi Tycoon](http://localhost:5173/games/deshi-tycoon), [UNO](http://localhost:5173/games/uno), [Brick Breaker](http://localhost:5173/games/brick-breaker), or [Afterglow](http://localhost:5173/games/afterglow). Room invite links open the correct game's lobby directly. The frontend runs directly under Vite on port 5173. Bun handles the game API on port 3001. Soketi runs in Docker on port 6001. Vite forwards API requests to Bun and Pusher WebSocket connections to Soketi.
 
 `bun run setup` generates missing Soketi app credentials in `.env`. It preserves existing settings and does not print the generated values.
 
@@ -106,6 +106,40 @@ Each player receives seven cards from a 108-card deck. The first discard is a nu
 - With two cards left, turn on **Say UNO** before playing. If you forget, call **UNO!** before another player catches you. A catch adds two cards. The catch window closes at the next valid play, draw, pass, or resignation.
 
 The server owns the deck, hands, legal moves, and turn order. Each player receives only their own cards; opponents see card counts and card backs. UNO shares the existing authenticated HTTP API, Soketi updates, and MongoDB storage. Each game keeps a separate browser session credential, so switching games preserves its seat.
+
+## Afterglow
+
+Open [Afterglow](http://localhost:5173/games/afterglow) in a browser with WebGL 2 and WebAssembly.
+Choose **Start race** for two laps against five AI drivers. **Watch AI** lets the car drive itself.
+Hold **W** to accelerate and use **A** and **D** to steer. Driving assist slows the car for tight turns.
+Use **S** to brake, **Space** for the handbrake, **R** to recover, and **C** to switch cameras.
+Touch controls support steering and pedals together.
+
+For a private race, choose **Multiplayer → Create lobby**. Copy the code or the invite link.
+Links open `/games/afterglow?room=ABCDEF` with the code filled in. Friends enter a driver name and select **Join lobby**.
+The host can fill unused seats with AI or start a humans-only race with at least two drivers.
+The host selects **Start race** when everyone has joined. **Esc** pauses a solo race.
+In multiplayer it opens a menu and lets AI drive until you resume. Use **Rejoin** in the same tab after a reload.
+
+The existing Bun service handles `/api/afterglow` and checks finishes using the same Blood simulation as the browser.
+Soketi sends private update notifications through its existing Redis adapter. HTTP polling also keeps drivers in sync.
+Race rooms are temporary. They live in one Bun process, expire after 30 minutes of inactivity and end on a server restart.
+There are no additional deployment secrets, ports or containers.
+
+The Docker build uses the checked-in `packages/game/src/afterglow/afterglow.wasm`.
+When changing the driving model, rebuild it with Blood 0.0.28 and `wasm-ld` on your path.
+You can also set `BLOOD_WASM_LD` to the linker executable.
+
+```sh
+cd packages/game/src/afterglow/blood
+blood check
+blood test
+blood build afterglow --dev --target wasm32-unknown-unknown --emit cdylib -o ../afterglow.wasm
+```
+
+Afterglow uses Three.js, Manrope and Barlow Condensed. Their licenses ship in `apps/web/public/licenses`.
+The sky and surface textures use Poly Haven's CC0 assets [Qwantani Sunset](https://polyhaven.com/a/qwantani_sunset_puresky),
+[Asphalt 01](https://polyhaven.com/a/asphalt_01) and [Rocky Trail](https://polyhaven.com/a/rocky_trail).
 
 ## Brick Breaker
 

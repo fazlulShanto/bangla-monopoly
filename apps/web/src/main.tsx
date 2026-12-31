@@ -1,4 +1,5 @@
 import React from 'react';
+import { isAfterglowPage } from './navigation';
 import ReactDOM from 'react-dom/client';
 import '@fontsource/space-grotesk/latin-400.css';
 import '@fontsource/space-grotesk/latin-500.css';
@@ -12,4 +13,12 @@ import App from './App';
 import './styles.css';
 
 const root = document.getElementById('root');
-if (root) ReactDOM.createRoot(root).render(<React.StrictMode><App /></React.StrictMode>);
+if (root && isAfterglowPage(window.location)) {
+  document.title = 'Afterglow — Game Night';
+  root.textContent = 'Loading Cape Sol Circuit…';
+  void import('./games/afterglow/game.mjs').then(({ launchRace }) =>
+    launchRace(root, () => window.location.assign('/'), localStorage.getItem('afterglow.sound') !== 'off'),
+  ).catch(() => {
+    root.innerHTML = '<p>Afterglow could not load. Reload the page to retry.</p><a href="/">All games</a>';
+  });
+} else if (root) ReactDOM.createRoot(root).render(<React.StrictMode><App /></React.StrictMode>);

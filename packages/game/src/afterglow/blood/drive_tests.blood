@@ -1,0 +1,44 @@
+namespace afterglow
+
+test "launch, shift and brake to rest" {
+    let s = Vec.filled<f64>(16, 0.0)
+    for _ in 0..720 {
+        drive(mut s, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+    }
+    assert s[0] > 80.0 && s[3] > 30.0
+    assert s[10] >= 2.0 && s[1] == 0.0
+    for _ in 0..640 {
+        drive(mut s, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+    }
+    assert s[3] == 0.0
+}
+
+test "steering builds yaw and lateral acceleration" {
+    let s = Vec.filled<f64>(16, 0.0)
+    s[3] = 25.0
+    for _ in 0..60 {
+        drive(mut s, 0.0, 0.0, 0.45, 0.0, 0.0, 0.0, 0.0)
+    }
+    assert s[2] > 0.0 && s[1] > 0.0 && s[8] > 0.0
+}
+
+test "glancing impact retains forward motion" {
+    let s = Vec.filled<f64>(16, 0.0)
+    s[1] = 7.0
+    s[2] = 0.28
+    s[3] = 34.0
+    drive(mut s, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+    assert s[1] < 7.0 && s[14] > 0.0
+    assert s[2] < 0.0 && s[3] > 20.0 && s[3] < 34.0
+}
+
+test "rear impact conserves momentum and separates cars" {
+    let a = Vec.filled<f64>(16, 0.0)
+    let b = Vec.filled<f64>(16, 0.0)
+    a[3] = 30.0
+    b[3] = 20.0
+    b[0] = 4.0
+    contact(mut a, mut b, 4.0)
+    assert a[3] < b[3] && a[3] + b[3] == 50.0
+    assert b[0] - a[0] > 4.44
+}
