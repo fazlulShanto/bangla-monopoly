@@ -20,6 +20,11 @@ export default function UnoGame() {
   useEffect(() => { document.title = 'UNO — Game Night'; return () => { if (copyTimer.current) clearTimeout(copyTimer.current); }; }, []);
   useEffect(() => { if (!session) setLeaveOpen(false); }, [session]);
   const game = session?.view.unoGame;
+  // A restored seat can also be on turn one. Only deal when starting from setup or the waiting room.
+  const [dealNext, setDealNext] = useState(false);
+  useEffect(() => {
+    if (!game) setDealNext(!!session || pending === 'practice');
+  }, [game, session, pending]);
   async function copyInvite() {
     if (!session) return;
     const address = new URL('/games/uno', window.location.origin);
@@ -38,7 +43,7 @@ export default function UnoGame() {
         {session.view.kind === 'friends' && <button onClick={() => void copyInvite()} aria-label="Copy room invite">{session.view.code}{copied ? <Check size={14} /> : <Copy size={14} />}</button>}
         {game && <span className="uno-table-meta"><UsersRound size={14} />{game.players.filter(player => player.status === 'active').length}<span>Turn {game.turnNumber}</span></span>}
       </div>}
-      {game ? <UnoTable client={client} game={game} onRules={() => setRulesOpen(true)} /> : session ? <UnoWaiting client={client} onCopy={() => void copyInvite()} copied={copied} /> : <div className="uno-welcome"><section className="uno-welcome-story"><div className="uno-big-wordmark">UNO<span>.</span></div><h1>Small cards.<br /><span>Big feelings.</span></h1><p>Friendships are about to get colorful.<br />Match, reverse, and race to your last card.</p><UnoShowcase /><div className="uno-welcome-details"><span><UsersRound size={17} />2–6 players</span><span><Layers size={17} />One unforgettable hand</span></div></section><UnoSetup client={client} /></div>}
+      {game ? <UnoTable client={client} game={game} deal={dealNext && game.log.at(-1)?.id === 1} onRules={() => setRulesOpen(true)} /> : session ? <UnoWaiting client={client} onCopy={() => void copyInvite()} copied={copied} /> : <div className="uno-welcome"><section className="uno-welcome-story"><div className="uno-big-wordmark">UNO<span>.</span></div><h1>Small cards.<br /><span>Big feelings.</span></h1><p>Friendships are about to get colorful.<br />Match, reverse, and race to your last card.</p><UnoShowcase /><div className="uno-welcome-details"><span><UsersRound size={17} />2–6 players</span><span><Layers size={17} />One unforgettable hand</span></div></section><UnoSetup client={client} /></div>}
     </main>
     <footer className="uno-footer"><span>Good cards. Better company.</span><span>Part of Game Night <span className="uno-color-dots"><i /><i /><i /><i /></span></span></footer>
     {rulesOpen && <UnoRules stacking={session?.view.unoStackDrawTwo} onClose={() => setRulesOpen(false)} />}

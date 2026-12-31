@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { UnoDrawBadge, UnoDrawFlight } from './UnoCardFlight';
-import { drawsSince, type DrawFlight } from './useUnoCardFlight';
+import UnoCardFlight, { UnoDrawBadge, UnoDrawFlight } from './UnoCardFlight';
+import { drawsSince, type CardFlight, type DrawFlight } from './useUnoCardFlight';
 
 describe('UNO draw feedback', () => {
   const events = {
@@ -38,4 +38,23 @@ describe('UNO draw feedback', () => {
     expect(html.match(/class="uno-card-back"/g)).toHaveLength(4);
     expect(html).not.toContain('uno-card-face');
   });
+});
+
+test('only an opponent play flips from a back to the confirmed face', () => {
+  const flight: CardFlight = {
+    id: 2, card: { id: 'blue-3', color: 'blue', value: '3' },
+    underneath: { id: 'red-3', color: 'red', value: '3' },
+    x: 120, y: 160, width: 100, height: 147, fromOpponent: true,
+    origin: { x: 25, y: 50, width: 42, rotation: -90 },
+  };
+  const render = (fromOpponent: boolean) => renderToStaticMarkup(
+    <UnoCardFlight flight={{ ...flight, fromOpponent }} onFinish={() => {}} />
+  );
+  const opponent = render(true);
+  expect(opponent).toContain('uno-card-back');
+  expect(opponent).toContain('uno-color-blue');
+  expect(opponent).not.toContain('uno-color-red');
+  const local = render(false);
+  expect(local).not.toContain('uno-card-back');
+  expect(local).toContain('uno-color-blue');
 });

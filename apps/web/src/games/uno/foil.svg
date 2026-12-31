@@ -1,0 +1,56 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 470" preserveAspectRatio="none">
+  <defs>
+    <linearGradient id="gold" x2=".74" y2="1">
+      <stop stop-color="#fff5be"/><stop offset=".16" stop-color="#c98537"/>
+      <stop offset=".34" stop-color="#ffefa1"/><stop offset=".5" stop-color="#fffbe5"/>
+      <stop offset=".68" stop-color="#bc712c"/><stop offset=".84" stop-color="#ffeaa2"/>
+      <stop offset="1" stop-color="#dda84d"/>
+    </linearGradient>
+    <path id="star" d="M0-14 3-3 14 0 3 3 0 14-3 3-14 0-3-3Z"/>
+    <path id="orbit" d="M0-179C107-179 107 179 0 179S-107-179 0-179Z"/>
+    <g id="pair">
+      <use href="#orbit"/><use href="#orbit" transform="rotate(90)"/>
+    </g>
+    <g id="rays">
+      <path d="M-2-96 0-124 2-96M-1.5-96 0-111 1.5-96Z" />
+      <path id="tick" d="M-1-96 0-109 1-96" transform="rotate(5)"/>
+      <use href="#tick" transform="rotate(5)"/><use href="#tick" transform="rotate(15)"/>
+      <use href="#tick" transform="rotate(20)"/>
+      <path d="M-1.5-96 0-116 1.5-96" transform="rotate(15)"/>
+      <use href="#star" transform="translate(0 -130) scale(.34)"/>
+    </g>
+    <g id="quarter">
+      <use href="#rays"/><use href="#rays" transform="rotate(30)"/><use href="#rays" transform="rotate(60)"/>
+    </g>
+    <g id="trim">
+      <use href="#star" x="116" y="-194"/>
+      <use href="#star" transform="translate(94 -194) scale(.28)"/>
+      <use href="#star" transform="translate(116 -172) scale(.28)"/>
+      <g transform="translate(0 -184)">
+        <use href="#star"/><use href="#star" transform="rotate(45) scale(.73)"/>
+        <path d="M-53 0-16-1V1ZM53 0 16-1V1Z"/>
+      </g>
+      <path d="M-136-134 Q0-179 136-134" fill="none" stroke="url(#gold)" stroke-width="1.4"/>
+      <path d="M-90-123h2v2h-2zm122-50h2v2h-2zm46-35h2v2h-2zm-160 37h3v3h-3zm-21 29h2v2h-2zm-31 54h2v2h-2zm9 34h2v2h-2zm238-62h2v2h-2zm12 67h3v3h-3zm-165-165h2v2h-2zm-4 50h2v2h-2z"/>
+    </g>
+    <clipPath id="inset"><rect x="-144" y="-219" width="288" height="438" rx="8"/></clipPath>
+  </defs>
+  <g transform="translate(160 235)">
+    <g fill="none" stroke="url(#gold)">
+      <rect x="-157" y="-232" width="314" height="464" rx="19" stroke-width="6"/>
+      <rect x="-149" y="-224" width="298" height="448" rx="12" stroke-width="2"/>
+      <rect x="-144" y="-219" width="288" height="438" rx="8"/>
+      <g clip-path="url(#inset)" opacity=".36" stroke="#ffecaf">
+        <use href="#pair"/><use href="#pair" transform="rotate(18)"/>
+        <use href="#pair" transform="rotate(36)"/><use href="#pair" transform="rotate(54)"/>
+        <use href="#pair" transform="rotate(72)"/>
+      </g>
+      <circle r="138" opacity=".8"/><circle r="125"/><circle r="91" stroke-width="3"/><circle r="85"/>
+    </g>
+    <g fill="url(#gold)">
+      <use href="#trim"/><use href="#trim" transform="rotate(180)"/>
+      <use href="#quarter"/><use href="#quarter" transform="rotate(90)"/>
+      <use href="#quarter" transform="rotate(180)"/><use href="#quarter" transform="rotate(270)"/>
+    </g>
+  </g>
+</svg>

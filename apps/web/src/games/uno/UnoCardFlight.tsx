@@ -21,7 +21,14 @@ export default function UnoCardFlight({ flight, onFinish }: { flight: CardFlight
     '--flight-rotation': `${flight.origin.rotation}deg`,
     '--flight-scale': flight.origin.width / flight.width,
   };
-  return <div className="uno-flying-card" style={style} aria-hidden="true" onAnimationEnd={() => onFinish(flight.id)}><UnoCardFace card={flight.card} /></div>;
+  return <div className="uno-flying-card" style={style} aria-hidden="true" onAnimationEnd={(event) => {
+    if (event.target === event.currentTarget) onFinish(flight.id);
+  }}>
+    <div className={flight.fromOpponent ? 'uno-flight-flip' : undefined}>
+      {flight.fromOpponent && <UnoCardBack />}
+      <UnoCardFace card={flight.card} />
+    </div>
+  </div>;
 }
 
 const RECEIPT_MS = 1650;

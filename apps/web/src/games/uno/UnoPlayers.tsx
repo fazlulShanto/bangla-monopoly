@@ -34,7 +34,7 @@ export default function UnoPlayers({ room, game, playerId, draws }: {
         <div className="uno-opponent-hand" aria-hidden="true">
           {Array.from({ length: visible }, (_, cardIndex) => {
             const offset = cardIndex - (visible - 1) / 2;
-            return <span className="uno-hidden-card" key={cardIndex} style={{ transform: `translateY(${offset ** 2 * .95}%) rotate(${offset * 4}deg)` }}><UnoCardBack /></span>;
+            return <span className="uno-hidden-card" key={cardIndex} style={{ transform: `translate(${offset * 41}%, ${offset ** 2 * .75}%) rotate(${offset * 3}deg)` }}><UnoCardBack /></span>;
           })}
         </div>
         <div className="uno-opponent-label">

@@ -1,180 +1,101 @@
-.uno-color-red { --card-color: #ed292d; --card-ink: #fff; }
-.uno-color-yellow { --card-color: #ffd12d; --card-ink: #17282e; }
-.uno-color-green { --card-color: #53ce22; --card-ink: #122b22; }
-.uno-color-blue { --card-color: #039fd8; --card-ink: #fff; }
-.uno-color-wild { --card-color: #111a22; --card-ink: #fff; }
+.uno-color-red { --card-color: #d3222a; --card-ink: white; --light: #ff7041; --mid: #ca2623; --dark: #5c0d21; }
+.uno-color-yellow { --card-color: #ffd12d; --card-ink: #332200; --light: #fff376; --mid: #f2b31c; --dark: #995c0e; --shade: #fff39659; }
+.uno-color-green { --card-color: #55d988; --card-ink: #092e22; --light: #45da8c; --mid: #09805a; --dark: #043632; }
+.uno-color-blue { --card-color: #0074ae; --card-ink: white; --light: #26b3e5; --mid: #116caf; --dark: #102858; }
+.uno-color-wild { --light: #8753ba; --mid: #342259; --dark: #130c26; }
 
-.uno-card-face,
-.uno-card-back {
+/* The engraved lines are one shared texture, including on the smaller cards in opposing hands. */
+.uno-card-face, .uno-card-back {
   position: relative;
-  display: block;
+  display: grid;
+  place-items: center;
   width: 100%;
   height: 100%;
   overflow: hidden;
-  isolation: isolate;
   container-type: inline-size;
-  border-radius: 9%;
-  background: var(--card-color, #111a22);
-  color: var(--card-ink, #fff);
-  box-shadow: 0 5px 9px #00132140;
+  border-radius: 7% / 5%;
+  background: radial-gradient(ellipse at 37% 31%, var(--light), var(--mid) 44%, var(--dark) 91%);
+  color: #fff1bd;
+  box-shadow: 0 1px #bb833a, 0 2px 3px #0008, 0 6px 14px #01081570;
 }
-
-.uno-card-face::after,
-.uno-card-back::after {
+.uno-card-back {
+  --light: #40587b;
+  --mid: #233452;
+  --dark: #101629;
+}
+.uno-card-face::before, .uno-card-back::before {
   content: '';
   position: absolute;
-  z-index: 4;
   inset: 0;
-  border: 3cqw solid #fffef5;
-  border-radius: inherit;
+  background: url('./foil.svg') center / 100% 100%,
+    radial-gradient(circle closest-side, var(--shade, #10031a24) 58%, transparent 59%),
+    repeating-conic-gradient(#ffe3a817 0deg .48deg, transparent .48deg 3deg);
   pointer-events: none;
 }
-
-.uno-card-face::before {
+.uno-card-back > svg {
+  width: 49%;
+  filter: drop-shadow(0 2cqw 2cqw #060819d9);
+}
+.uno-card-back::after, .uno-card-face::after {
   content: '';
   position: absolute;
-  inset: 3%;
-  background: #fff;
-  opacity: .12;
-  clip-path: polygon(0 0, 100% 0, 100% 100%);
-}
-
-.uno-card-frame {
-  position: absolute;
-  z-index: 3;
-  inset: 3%;
-  border: 1.25cqw solid #13232e;
-  border-radius: 7%;
+  inset: 0;
   pointer-events: none;
+  background: linear-gradient(125deg, #fffefa26, transparent 32%, transparent 74%, #ffc26218);
 }
-
-.uno-card-diamond {
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  width: 67cqw;
-  aspect-ratio: 1;
-  border-radius: 3cqw;
-  background: #fffef5;
-  transform: translate(-50%, -50%) rotate(45deg);
-}
-
-.uno-card-corner {
-  position: absolute;
-  z-index: 2;
-  left: 10%;
-  top: 7%;
+.uno-card-corner, .uno-card-value {
   display: grid;
   place-items: center;
-  min-width: 20cqw;
-  color: #fffef5;
-  font: 700 26cqw/1 'Space Grotesk', sans-serif;
-  letter-spacing: -.04em;
-  -webkit-text-stroke: 1cqw #13232e;
-  paint-order: stroke fill;
+  color: #fff4cf;
+  text-shadow: 0 1.2cqw 2cqw #27142399;
+  font: 700 23cqw/1 'Space Grotesk', sans-serif;
+  letter-spacing: -.045em;
 }
-
+.uno-card-corner {
+  position: absolute;
+  left: 7%;
+  top: 5%;
+  min-width: 16cqw;
+}
 .uno-card-corner-bottom {
-  top: auto;
-  left: auto;
-  right: 10%;
-  bottom: 7%;
+  inset: auto 7% 5% auto;
   transform: rotate(180deg);
 }
-
-.uno-card-corner svg {
-  display: block;
-  width: 23cqw;
-  height: 23cqw;
-  overflow: visible;
-  color: #fffef5;
-  filter: drop-shadow(0 1cqw 0 #13232e);
-}
-
 .uno-card-value {
-  position: absolute;
-  z-index: 1;
-  inset: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding-right: 3%;
-  color: var(--card-color);
-  font: 700 79cqw/1 'Space Grotesk', sans-serif;
-  letter-spacing: -.04em;
-  -webkit-text-stroke: 2cqw #13232e;
-  paint-order: stroke fill;
-  text-shadow: 0 2cqw 0 #fffef5;
+  position: relative;
+  font: bold 47cqw/1 'Times New Roman', serif;
+  text-shadow: 0 1.5cqw 0 #28132561, 0 2cqw 4cqw #1c0c1c80;
 }
-
-.uno-card-value > svg {
-  width: 54cqw;
-  height: 54cqw;
-  overflow: visible;
-  filter: drop-shadow(0 1.5cqw 0 #13232e);
+.uno-color-yellow :is(.uno-card-value, .uno-card-corner) { color: #462710; text-shadow: 0 1cqw 1cqw #fff39b80; }
+.uno-card-corner svg, .uno-card-value svg {
+  width: .84em;
+  height: .84em;
+  filter: drop-shadow(0 1.5cqw 1cqw #180b1759);
 }
-
-.uno-card-reverse .uno-card-value > svg { transform: rotate(-35deg); }
-.uno-card-skip .uno-card-value > svg { width: 50cqw; height: 50cqw; }
-.uno-card-value .uno-draw-value { font-size: 58cqw; letter-spacing: -.04em; }
-.uno-card-corner .uno-draw-value { font-size: 24cqw; }
-
+.uno-card-6 .uno-card-value::after, .uno-card-9 .uno-card-value::after { content: ''; position: absolute; width: 14cqw; height: 1.6cqw; border-radius: 2cqw; background: currentColor; top: 92%; }
+.uno-card-reverse .uno-card-value svg { transform: rotate(-35deg); }
+.uno-card-value .uno-draw-value { font: 700 34cqw/1 'Space Grotesk', sans-serif; }
+.uno-card-corner .uno-draw-value { font-size: 19cqw; }
 .uno-wild-mark {
   display: grid;
   grid-template-columns: 1fr 1fr;
   grid-template-rows: 1fr 1fr;
-  gap: 1.5cqw;
-  width: 100%;
-  height: 100%;
-  overflow: hidden;
-  border: 1.5cqw solid #111a22;
-  border-radius: 3cqw;
-  background: #111a22;
-}
-
-.uno-wild-mark i { background: #ed292d; }
-.uno-wild-mark i:nth-child(2) { background: #ffd12d; }
-.uno-wild-mark i:nth-child(3) { background: #039fd8; }
-.uno-wild-mark i:nth-child(4) { background: #53ce22; }
-.uno-color-wild .uno-card-diamond { padding: 2cqw; width: 67cqw; }
-.uno-color-wild .uno-card-value { color: #fffef5; text-shadow: 0 2cqw 0 #13232e; }
-.uno-card-wild .uno-card-value > .uno-wild-mark { display: none; }
-.uno-card-corner > .uno-wild-mark { width: 16cqw; height: 16cqw; border: 1cqw solid #fffef5; border-radius: 1.5cqw; gap: .5cqw; transform: rotate(45deg); margin: 3cqw; }
-.uno-card-wild4 .uno-card-value .uno-draw-value { font-size: 55cqw; }
-
-.uno-card-back {
-  background-color: #111a22;
-  background-image: repeating-linear-gradient(135deg, transparent 0 3px, #ffffff09 3px 4px);
-}
-
-.uno-back-diamond {
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  width: 62cqw;
+  gap: 1cqw;
+  width: 48cqw;
   aspect-ratio: 1;
-  padding: 2cqw;
-  border-radius: 4cqw;
-  background: #fffef5;
-  box-shadow: 0 2cqw 4cqw #0006;
-  transform: translate(-50%, -50%) rotate(45deg);
+  overflow: hidden;
+  border-radius: 50%;
+  border: 1cqw solid #ffe8a1;
+  background: #21122f;
+  transform: rotate(35deg);
 }
-
-.uno-back-wordmark {
-  position: absolute;
-  z-index: 2;
-  left: 0;
-  right: 0;
-  top: 50%;
-  color: #fffef5;
-  text-align: center;
-  font: italic 700 35cqw/1 'Space Grotesk', sans-serif;
-  letter-spacing: -.04em;
-  -webkit-text-stroke: 2cqw #111a22;
-  paint-order: stroke fill;
-  text-shadow: 0 2cqw 0 #111a22;
-  transform: translateY(-50%) rotate(-12deg);
-}
+.uno-wild-mark i { background: #fa4535; }
+.uno-wild-mark i:nth-child(2) { background: #ffd12d; }
+.uno-wild-mark i:nth-child(3) { background: #0098ef; }
+.uno-wild-mark i:nth-child(4) { background: #22ca72; }
+.uno-card-corner .uno-wild-mark { width: 16cqw; margin: 3cqw 0; }
+.uno-card-wild4 > .uno-wild-mark { position: absolute; }
+.uno-card-wild4 .uno-card-value { -webkit-text-stroke: 3cqw #190c2e; paint-order: stroke fill; color: white; }
 
 .uno-showcase { height: 290px; width: min(100%, 420px); position: relative; margin: 0 auto; }
 .uno-showcase-card { width: 135px; height: 198px; position: absolute; left: 50%; top: 25px; transform-origin: center 145%; filter: drop-shadow(0 14px 14px #00132135); }
@@ -182,3 +103,13 @@
 .uno-showcase-card:nth-child(2) { transform: translateX(-50%) rotate(-9deg); }
 .uno-showcase-card:nth-child(3) { transform: translateX(-50%) rotate(10deg); }
 .uno-showcase-card:nth-child(4) { transform: translateX(-50%) rotate(28deg); }
+
+@media (prefers-reduced-motion: no-preference) {
+  .uno-showcase-card { animation: uno-showcase-fan 580ms cubic-bezier(.16, 1, .3, 1) backwards; }
+  .uno-showcase-card:nth-child(2) { animation-delay: 50ms; }
+  .uno-showcase-card:nth-child(3) { animation-delay: 100ms; }
+  .uno-showcase-card:nth-child(4) { animation-delay: 150ms; }
+  @keyframes uno-showcase-fan {
+    from { opacity: 0; transform: translateX(-50%) rotate(-3deg) perspective(700px) rotateY(50deg) scale(.87); }
+  }
+}

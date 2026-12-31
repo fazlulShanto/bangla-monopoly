@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type CSSProperties } from 'react';
+import { useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import { ArrowRight, Check, CopyPlus, Megaphone, MoveHorizontal } from 'lucide-react';
 import type { RoomView, UnoAction, UnoCard, UnoGameView } from '@deshi/game';
 import { TokenAvatar } from '../../ui';
@@ -26,15 +26,39 @@ export default function UnoHand({ game, mine, disabled, sayUno, catchable, seat,
   onSayUno: () => void; onPlay: (card: UnoCard, element: HTMLButtonElement) => void; onAction: (action: UnoAction) => void;
 }) {
   const handRef = useRef<HTMLDivElement>(null);
+  const slots = useRef(new Map<HTMLElement, number>());
   const [overflows, setOverflows] = useState(false);
-  useEffect(() => {
+  useLayoutEffect(() => {
     const hand = handRef.current;
     if (!hand) return;
-    const measure = () => setOverflows(hand.scrollWidth > hand.clientWidth + 1);
-    const observer = new ResizeObserver(measure);
+    const cards = Array.from(hand.querySelectorAll<HTMLElement>('.uno-hand-card'));
+    const measure = () => new Map(cards.map(card => [card, card.offsetLeft]));
+    // Animate from each surviving card's previous slot after flexbox opens or closes a gap.
+    const next = measure();
+    const preference = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const moves: Animation[] = [];
+    if (!preference.matches && !document.hidden) {
+      for (const [card, left] of next) {
+        const previous = slots.current.get(card);
+        if (previous !== undefined && previous !== left) {
+          moves.push(card.animate([{ translate: `${previous - left}px` }, { translate: '0px' }],
+            { duration: 270, easing: 'cubic-bezier(.2, .75, .25, 1)' }));
+        }
+      }
+    }
+    slots.current = next;
+    const cancel = () => moves.forEach(move => move.cancel());
+    const observer = new ResizeObserver(() => {
+      setOverflows(hand.scrollWidth > hand.clientWidth + 1);
+      slots.current = measure();
+    });
     observer.observe(hand);
-    measure();
-    return () => observer.disconnect();
+    preference.addEventListener('change', cancel);
+    return () => {
+      observer.disconnect();
+      preference.removeEventListener('change', cancel);
+      cancel();
+    };
   }, [game.hand.length]);
   const drawStyle = game.pendingDraw ? 'uno-take-stack' : game.playableCardIds.length ? 'uno-action-secondary' : 'uno-action-draw';
   return <section className={`uno-hand-area${mine ? ' is-my-turn' : ''}`} data-player-id={seat?.id} aria-label="Your hand">
@@ -66,10 +90,15 @@ export default function UnoHand({ game, mine, disabled, sayUno, catchable, seat,
       </div>
     </div>
     {overflows && <p className="uno-hand-scroll-hint"><MoveHorizontal size={13} />Swipe to see all cards</p>}
-    <div className="uno-hand" ref={handRef} style={{ '--hand-gaps': Math.max(1, game.hand.length - 1) } as CSSProperties}>{game.hand.map((card) => {
+    <div className="uno-hand" ref={handRef} style={{ '--hand-gaps': Math.max(1, game.hand.length - 1) } as CSSProperties}>{game.hand.map((card, index) => {
       const playable = game.playableCardIds.includes(card.id);
       const arrival = draw?.targets.find(target => target.cardId === card.id);
-      const style = arrival ? { '--arrival': `${arrival.delay + DRAW_MS - 100}ms` } as CSSProperties : undefined;
+      const offset = (index - (game.hand.length - 1) / 2) / Math.max(3, game.hand.length / 2);
+      const style = {
+        '--fan-angle': `${offset * 15}deg`,
+        '--fan-drop': `${offset ** 2 * 18}%`,
+        '--arrival': arrival && `${arrival.delay + DRAW_MS - 85}ms`,
+      } as CSSProperties;
       return <button key={card.id} className={`uno-hand-card${playable ? ' is-playable' : ''}${arrival ? ' is-arriving' : ''}`} style={style} disabled={disabled || !playable}
         aria-label={`Play ${cardLabel(card)}`} onClick={(event) => onPlay(card, event.currentTarget)}><UnoCardFace card={card} /></button>;
     })}</div>
