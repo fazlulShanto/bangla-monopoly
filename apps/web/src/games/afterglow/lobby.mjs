@@ -1,3 +1,4 @@
+import { choices } from './options.mjs'
 import { icon } from './icons.mjs'
 import { colors } from '@deshi/game/afterglow/constants.mjs'
 import { savedRace, raceConnection, forgetRace } from './multiplayer.mjs'
@@ -33,6 +34,7 @@ export function lobbyGrid(room, button) {
     '<div class="race-room"><h1>Race lobby</h1><div class="invite-strip"><span>Invite code</span>' +
     button('copy', room.code + icon('copy', 18), 'race-code', 'Copy invite code') +
     '</div>' +
+    choices(room.course, room.vehicle, host) +
     '<ol class="drivers">' +
     Array.from({ length: 6 }, (_, i) => {
       const entry = room.players[i]
@@ -86,7 +88,7 @@ export function ranking(room, standings, cars) {
     .join('')
 }
 
-export function lobby({ root, button, update, reset }) {
+export function lobby({ root, button, update, reset, settings }) {
   const find = (sel) => root.querySelector(sel)
   let connection,
     grid,
@@ -104,6 +106,8 @@ export function lobby({ root, button, update, reset }) {
       if (
         !old ||
         old.start ||
+        room.course !== old.course ||
+        room.vehicle !== old.vehicle ||
         room.fill !== old.fill ||
         room.host !== old.host ||
         room.seat !== old.seat ||
@@ -132,7 +136,9 @@ export function lobby({ root, button, update, reset }) {
   async function request(op) {
     if (busy) return
     busy = true
-    const pending = root.querySelectorAll('.race-room button:not([data-race=copy]),.race-room #fill')
+    const pending = root.querySelectorAll(
+      '.race-room button:not([data-race=copy]),.race-room #fill,.race-room select:enabled',
+    )
     pending.forEach((el) => (el.disabled = true))
     problem('')
     let fields = {}
@@ -147,10 +153,13 @@ export function lobby({ root, button, update, reset }) {
           rejoin,
           code: rejoin ? savedRace().code : find('#invite').value.trim().toUpperCase(),
         }
+        if (op === 'create') Object.assign(fields, settings())
         if (rejoin) op = 'join'
         connection?.stop()
         connection = raceConnection(receive, problem, () => link?.packet())
-      } else if (op === 'fill') fields = { fill: find('#fill').checked }
+      } else if (op === 'setup')
+        fields = { course: find('#course').value, vehicle: find('#vehicle').value }
+      else if (op === 'fill') fields = { fill: find('#fill').checked }
       await connection.request(op, fields)
     } catch (e) {
       if (!grid) {
@@ -159,6 +168,10 @@ export function lobby({ root, button, update, reset }) {
           forgetRace()
           find('[data-race=rejoin]')?.remove()
         }
+      }
+      if (grid && find('#course')) {
+        find('#course').value = grid.course
+        find('#vehicle').value = grid.vehicle
       }
       if (find('#fill') && grid) find('#fill').checked = grid.fill
       problem(e.message)

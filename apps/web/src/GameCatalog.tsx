@@ -38,10 +38,10 @@ const games = [{
   href: '/games/afterglow',
   art: <img src={afterglowCover} alt="" />,
   isNew: true,
-  edition: 'Cape Sol Circuit',
+  edition: '3 circuits',
   players: '1–6 players',
   genre: '3D racing',
-  description: 'Chase the sunset over two coastal laps. Race friends or take on AI drivers.',
+  description: 'Race GT coupes or superbikes. Grab nitro bottles and knock out rivals on the way to the finish.',
 }];
 
 export default function GameCatalog() {

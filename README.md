@@ -110,14 +110,18 @@ The server owns the deck, hands, legal moves, and turn order. Each player receiv
 ## Afterglow
 
 Open [Afterglow](http://localhost:5173/games/afterglow) in a browser with WebGL 2 and WebAssembly.
+Choose **Cape Sol Circuit**, **Summit Pass**, or **Neon Harbor**. Pick a **GT coupe** or a **Superbike**.
 Choose **Start race** for two laps against five AI drivers. **Watch AI** lets the car drive itself.
 Hold **W** to accelerate and use **A** and **D** to steer. Driving assist slows the car for tight turns.
 Use **S** to brake, **Space** for the handbrake, **R** to recover, and **C** to switch cameras.
-Touch controls support steering and pedals together.
+Drive through blue nitro bottles and red knockout charges. Each driver starts empty and can carry two of each.
+Press **E** for 2.4 seconds of nitro. Press **F** to knock out the nearest eligible driver up to 55 m ahead.
+If there is no target, you keep the charge. The driver recovers after 1.6 seconds and gets a 2.4-second shield.
+On touchscreens, tap **Nitro** or **KO** while driving.
 
 For a private race, choose **Multiplayer → Create lobby**. Copy the code or the invite link.
 Links open `/games/afterglow?room=ABCDEF` with the code filled in. Friends enter a driver name and select **Join lobby**.
-The host can fill unused seats with AI or start a humans-only race with at least two drivers.
+The host chooses the circuit and vehicle for everyone before each start. The host can fill unused seats with AI or start a humans-only race with at least two drivers.
 The host selects **Start race** when everyone has joined. **Esc** pauses a solo race.
 In multiplayer it opens a menu and lets AI drive until you resume. Use **Rejoin** in the same tab after a reload.
 

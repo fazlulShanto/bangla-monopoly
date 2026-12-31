@@ -73,9 +73,10 @@ export function label(w, h, draw) {
   map.anisotropy = 8
   return map
 }
-export function disposeScene(scene) {
+export function disposeScene(scene, keep = []) {
   const resources = new Set()
   scene.traverse((o) => {
+    if (o.isInstancedMesh) resources.add(o)
     if (o.geometry) resources.add(o.geometry)
     if (o.shadow) resources.add(o.shadow)
     if (o.material) {
@@ -85,5 +86,5 @@ export function disposeScene(scene) {
       }
     }
   })
-  for (const r of resources) r.dispose()
+  for (const r of resources) if (!keep.includes(r)) r.dispose()
 }

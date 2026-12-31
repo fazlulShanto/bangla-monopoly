@@ -15,7 +15,7 @@ import './styles.css';
 const root = document.getElementById('root');
 if (root && isAfterglowPage(window.location)) {
   document.title = 'Afterglow — Game Night';
-  root.textContent = 'Loading Cape Sol Circuit…';
+  root.textContent = 'Loading Afterglow…';
   void import('./games/afterglow/game.mjs').then(({ launchRace }) =>
     launchRace(root, () => window.location.assign('/'), localStorage.getItem('afterglow.sound') !== 'off'),
   ).catch(() => {

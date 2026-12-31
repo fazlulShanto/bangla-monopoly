@@ -63,7 +63,7 @@ export function raceConnection(onRoom, onProblem, getPacket) {
     let command
     if (op === 'create' || op === 'join') {
       token = fields.rejoin ? savedRace().token : crypto.randomUUID().replaceAll('-', '')
-      command = op === 'create' ? {op, name:fields.name} : {op, ...fields}
+      command = op === 'create' ? {op, name:fields.name, course:fields.course, vehicle:fields.vehicle} : {op, ...fields}
     } else {
       const packet = getPacket()
       if (op === 'poll') op = packet ? 'drive' : 'sync'

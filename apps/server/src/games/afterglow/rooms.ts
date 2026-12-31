@@ -1,11 +1,13 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { AI, recover, settleTicks, tickAt } from '@deshi/game/afterglow/constants.mjs';
+import { NITRO, PULSE } from '@deshi/game/afterglow/powers.mjs';
 import type { RaceCommand, RaceEvent, RaceView } from '@deshi/game/afterglow/protocol.ts';
 import { createRace } from '@deshi/game/afterglow/simulation.mjs';
 import type { RoomPublisher } from '../../rooms';
 
 const wasm = new Uint8Array(readFileSync(new URL('../../../../../packages/game/src/afterglow/afterglow.wasm', import.meta.url)));
+const oneShot = recover | NITRO | PULSE;
 const names = ['Sol', 'Vega', 'Nico', 'Jules', 'Kai', 'Lena'];
 const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const invite = () => Array.from(randomBytes(6), n => alphabet[n % alphabet.length]).join('');
@@ -20,6 +22,7 @@ const driver = (name: string, id: string | null, seen: number): Driver =>
   ({ name, id, seen, away: false, keys: 0, seq: 0, last: 0, done: false });
 const bot = (i: number) => driver(names[i], null, 0);
 type Room = {
+  course: RaceView['course']; vehicle: RaceView['vehicle'];
   code: string; players: Driver[]; fill: boolean; revision: number; expires: number;
   round: number; start: number; humans: number; events: RaceEvent[]; judge?: RaceJudge;
 };
@@ -34,8 +37,8 @@ class RaceJudge {
   private queued = new Map<number, RaceEvent[]>();
   private cursor = 0;
 
-  constructor(players: Driver[]) {
-    this.race.reset(players.length);
+  constructor({ players, course, vehicle }: Room) {
+    this.race.reset(players.length, course, vehicle);
     this.controls = players.map(player => player.id ? 0 : AI);
   }
 
@@ -51,10 +54,10 @@ class RaceJudge {
     while (this.race.ticks < until) {
       const at = this.race.ticks;
       const batch = this.queued.get(at);
-      if (batch) for (const [, seat, keys] of batch) this.controls[seat] = keys;
+      if (batch) for (const [, seat, keys] of batch) this.controls[seat] = keys | (this.controls[seat] & oneShot);
       this.race.tick(this.controls);
       if (batch) {
-        for (const [, seat] of batch) this.controls[seat] &= ~recover;
+        for (const [, seat] of batch) this.controls[seat] &= ~oneShot;
         this.queued.delete(at);
       }
     }
@@ -83,7 +86,7 @@ function drive(room: Room, player: Driver, seat: number, cmd: Extract<RaceComman
     player.last = Math.max(0, player.last, tick - settleTicks, Math.min(tick + 6, at));
     room.events.push([player.last, seat, keys, seq]);
     player.seq = seq;
-    player.keys = keys & ~recover;
+    player.keys = keys & ~oneShot;
     room.revision++;
   }
 }
@@ -115,7 +118,8 @@ export class RaceRooms {
     if (cmd.op === 'create') {
       let code = invite();
       while (this.rooms.has(code)) code = invite();
-      room = { code, fill: true, players: [driver(cmd.name, id, now)], revision: 1, expires: now + lifetime,
+      room = { code, course: cmd.course ?? 'coast', vehicle: cmd.vehicle ?? 'gt',
+        fill: true, players: [driver(cmd.name, id, now)], revision: 1, expires: now + lifetime,
         round: 0, start: 0, humans: 0, events: [] };
       this.rooms.set(code, room);
     } else {
@@ -159,7 +163,7 @@ export class RaceRooms {
       if (host(room) < 0) this.rooms.delete(room.code);
     } else if ('round' in cmd && cmd.round === room.round) {
       if (cmd.op === 'drive') drive(room, current, seat, cmd, tick);
-      if (cmd.op === 'start' || cmd.op === 'fill' || cmd.op === 'again') {
+      if (cmd.op === 'setup' || cmd.op === 'start' || cmd.op === 'fill' || cmd.op === 'again') {
         if (seat !== host(room)) throw new RaceError('Only the host can change the race.');
         if (cmd.op === 'again') {
           if (!room.start || room.players.some(p => p.id && !p.done)) throw new RaceError('Wait for the other drivers to finish.');
@@ -169,14 +173,17 @@ export class RaceRooms {
           room.judge = undefined;
         } else {
           if (room.start) throw new RaceError('The race has already started.');
-          if (cmd.op === 'fill') room.fill = cmd.fill;
+          if (cmd.op === 'setup') {
+            room.course = cmd.course;
+            room.vehicle = cmd.vehicle;
+          } else if (cmd.op === 'fill') room.fill = cmd.fill;
           else {
             if (!room.fill && room.players.length < 2) throw new RaceError('Invite another driver or enable AI.');
             room.round++;
             room.start = now + 4000;
             room.humans = room.players.length;
             if (room.fill) while (room.players.length < 6) room.players.push(bot(room.players.length));
-            room.judge = new RaceJudge(room.players);
+            room.judge = new RaceJudge(room);
           }
         }
         room.revision++;
@@ -192,7 +199,8 @@ export class RaceRooms {
     if (!room.start && room.fill) while (players.length < 6) players.push({ name: names[players.length], bot: true, done: false });
     const cursor = 'round' in cmd && cmd.round === room.round && cmd.cursor <= room.events.length ? cmd.cursor : 0;
     const local = room.players.findIndex(p => p.id === id);
-    return { code: room.code, round: room.round, start: room.start, now, seat: local, host: host(room), players,
+    return { code: room.code, course: room.course, vehicle: room.vehicle,
+      round: room.round, start: room.start, now, seat: local, host: host(room), players,
       revision: room.revision, fill: room.fill, humans: room.humans, cursor: room.events.length,
       events: room.events.slice(cursor), ack: room.players[local].seq };
   }

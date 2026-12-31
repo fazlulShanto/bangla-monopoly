@@ -1,5 +1,7 @@
 import { createRace } from '@deshi/game/afterglow/simulation.mjs'
-import { sample, length, step } from '@deshi/game/afterglow/circuit.mjs'
+import { NITRO, PULSE } from '@deshi/game/afterglow/powers.mjs'
+import { choices, inventory, powerHud } from './options.mjs'
+import { sample, length, step, courses, vehicles, showCircuit } from '@deshi/game/afterglow/circuit.mjs'
 import { renderRace } from './render.mjs'
 import { motor } from './audio.mjs'
 import { timeline } from './timeline.mjs'
@@ -43,19 +45,28 @@ const button = (act, label, cls = '', title = '') =>
   label +
   '</button>'
 const keys =
-  '<div class="drive-keys"><span><kbd>W</kbd><kbd>S</kbd> Gas / brake</span><span><kbd>A</kbd><kbd>D</kbd> Steer</span><span><kbd>Space</kbd> Handbrake</span><span><kbd>C</kbd> Camera</span><span><kbd>R</kbd> Recover</span><span><kbd>Esc</kbd> Pause</span></div>'
+  '<div class="drive-keys"><span><kbd>W</kbd><kbd>S</kbd> Gas / brake</span><span><kbd>A</kbd><kbd>D</kbd> Steer</span><span><kbd>E</kbd> Nitro</span><span><kbd>F</kbd> Knockout</span><span><kbd>Space</kbd> Handbrake</span><span><kbd>C</kbd> Camera</span><span><kbd>R</kbd> Recover</span><span><kbd>Esc</kbd> Pause</span></div>'
 const libraryBtn = button('exit', icon('back', 18) + ' All games', 'race-back')
 const cameras = ['chase', 'far', 'hood']
-const scoreKey = 'afterglow.best.v1'
+
 function mapMarkup(cars, seat) {
-  const points = []
+  const points = [],
+    xs = [],
+    zs = []
   for (let i = 0; i < length; i += 6) {
     const p = sample(i).p
+    xs.push(p.x)
+    zs.push(p.z)
     points.push(p.x.toFixed(0) + ',' + p.z.toFixed(0))
   }
   const d = 'M' + points.join(' ') + 'Z'
+  const x = Math.min(...xs) - 56,
+    z = Math.min(...zs) - 56
+  const bounds = [x, z, Math.max(...xs) - x + 56, Math.max(...zs) - z + 56].join(' ')
   return (
-    '<svg class="race-map" viewBox="-64 -615 810 960"><path d="' +
+    '<svg class="race-map" viewBox="' +
+    bounds +
+    '"><path d="' +
     d +
     '" stroke="#060b15aa" stroke-width="46" fill="none"/><path d="' +
     d +
@@ -92,7 +103,16 @@ export async function launchRace(app, exit, sound) {
   const held = new Set(),
     touches = new Map()
   const pressed = (key, alt) => held.has(key) || held.has(alt) || [...touches.values()].includes(key)
-  const best = () => Number(localStorage.getItem(scoreKey) || 0)
+  let course = 'coast',
+    vehicle = 'gt',
+    queued = 0
+  const scoreKey = () => 'afterglow.best.v2.' + course + '.' + vehicle
+  const best = () =>
+    Number(
+      localStorage.getItem(scoreKey()) ||
+        (course === 'coast' && vehicle === 'gt' ? localStorage.getItem('afterglow.best.v1') : 0) ||
+        0,
+    )
   let phase = 'loading',
     previous,
     frame,
@@ -122,6 +142,8 @@ export async function launchRace(app, exit, sound) {
     'KeyS',
     'KeyA',
     'KeyD',
+    'KeyE',
+    'KeyF',
     'Space',
   ]
   app.innerHTML =
@@ -161,9 +183,11 @@ export async function launchRace(app, exit, sound) {
     overlay.innerHTML = libraryBtn + tools()
     const record = best()
     screen.innerHTML =
-      '<h1>Afterglow</h1><div class="race-course">' +
-      symbol('flag') +
-      ' Cape Sol Circuit</div><div class="race-info">2 laps &nbsp; / &nbsp; 5.16 km &nbsp; / &nbsp; 6 drivers</div>' +
+      '<h1>Afterglow</h1>' +
+      choices(course, vehicle) +
+      '<div class="race-info">2 laps &nbsp; / &nbsp; ' +
+      ((length * 2) / 1000).toFixed(2) +
+      ' km &nbsp; / &nbsp; 6 drivers</div>' +
       (record ? '<div class="record">Best race &nbsp; ' + stopwatch(record) + '</div>' : '') +
       '<div class="race-options">' +
       button('start', 'Start race' + icon('arrow'), 'ignite') +
@@ -177,13 +201,14 @@ export async function launchRace(app, exit, sound) {
   const online = lobby({
     root,
     button,
+    settings: () => ({ course, vehicle }),
     reset() {
       selectGrid()
       intro()
     },
     update(room, markup, wake) {
       if (!room.start) {
-        selectGrid()
+        selectGrid(room)
         setPhase('lobby')
         overlay.innerHTML = button('leave', icon('back') + ' Leave lobby', 'race-back') + tools()
         screen.innerHTML = markup
@@ -195,7 +220,11 @@ export async function launchRace(app, exit, sound) {
   })
   function selectGrid(room) {
     clearKeys()
-    race.reset(room?.players.length)
+    course = room?.course ?? course
+    vehicle = room?.vehicle ?? vehicle
+    showCircuit(course)
+    view.configure(course, vehicle)
+    race.reset(room?.start ? room.players.length : 6, course, vehicle)
     seat = room?.start ? room.seat : 0
     player = race.cars[seat]
     s = player.state
@@ -219,6 +248,7 @@ export async function launchRace(app, exit, sound) {
         : '') +
       '<div class="dash"><div><strong id="kmh">0</strong><span>KM/H</span><b id="gear">1</b></div><div class="tach"><div></div></div></div>' +
       '<div class="race-count"></div><div class="race-note" role="status"></div>' +
+      (automatic ? '' : inventory) +
       (automatic
         ? '<div class="watching">AI driver</div>'
         : '<div class="pedals"><div>' +
@@ -246,10 +276,16 @@ export async function launchRace(app, exit, sound) {
       const names = ranking(online.room, race.standing, race.cars)
       if (names !== lastRanking) $('.online-standing').innerHTML = lastRanking = names
     }
+    if (!automatic) powerHud($, player, race.cars)
     const note = $('.race-note')
     if (now >= messageUntil) {
       const limit = sample(s[0] + s[3] * 0.28).limit
-      note.textContent = !automatic && s[3] > limit + 2 ? (assist ? 'Brake assist' : 'Brake') : ''
+      note.textContent =
+        !automatic && !player.power.notice && !player.power.shield && s[3] > limit + 2
+          ? assist
+            ? 'Brake assist'
+            : 'Brake'
+          : ''
     }
   }
   function start(auto, room) {
@@ -293,7 +329,7 @@ export async function launchRace(app, exit, sound) {
     setPhase('finish')
     clearKeys()
     const record = !online.link && !automatic && (!best() || player.finish < best())
-    if (record) localStorage.setItem(scoreKey, String(player.finish))
+    if (record) localStorage.setItem(scoreKey(), String(player.finish))
     overlay.innerHTML = (online.link ? '' : libraryBtn) + tools()
     screen.innerHTML =
       '<h1>' +
@@ -325,6 +361,7 @@ export async function launchRace(app, exit, sound) {
     exit()
   }
   function clearKeys() {
+    queued = 0
     recovering = false
     held.clear()
     touches.clear()
@@ -374,19 +411,42 @@ export async function launchRace(app, exit, sound) {
       intro()
     }
     if (key === 'cam') cam = (cam + 1) % cameras.length
+    if ((key === 'nitro' || key === 'pulse') && phase === 'running' && !automatic)
+      queued |= key === 'nitro' ? NITRO : PULSE
     if (key === 'recover' && phase === 'running' && !automatic) recovering = true
   }
   listen(root, 'change', (e) => {
+    if (e.target.id === 'course' || e.target.id === 'vehicle') {
+      const map = $('#course').value,
+        model = $('#vehicle').value
+      if (phase === 'lobby') online.request('setup')
+      else if (phase === 'intro' && Object.hasOwn(courses, map) && Object.hasOwn(vehicles, model)) {
+        course = map
+        vehicle = model
+        selectGrid()
+        intro()
+      }
+      return
+    }
     if (e.target.id === 'fill') online.request('fill')
   })
   listen(root, 'click', (e) => {
     const b = e.target.closest('[data-race]')
     if (b) {
+      // Pointer presses fire immediately below. Keep keyboard and accessible clicks.
+      if (e.detail && b.closest('.inventory')) return
       b.blur()
       action(b.dataset.race)
     }
   })
   listen(root, 'pointerdown', (e) => {
+    // A second finger does not reliably produce a click while Gas is held.
+    const pickup = e.target.closest('.inventory button')
+    if (pickup && e.button === 0) {
+      e.preventDefault()
+      action(pickup.dataset.race)
+      return
+    }
     const b = e.target.closest('[data-pad]')
     if (!b) return
     e.preventDefault()
@@ -399,7 +459,7 @@ export async function launchRace(app, exit, sound) {
     e.target.closest('[data-pad]')?.classList.remove('pressed')
   })
   listen(window, 'keydown', (e) => {
-    if (e.metaKey || e.ctrlKey || e.altKey) return
+    if (e.metaKey || e.ctrlKey || e.altKey || e.target.closest?.('select')) return
     if (phase === 'multiplayer' || phase === 'lobby') {
       if (e.code === 'Escape') action(phase === 'lobby' ? 'leave' : 'back')
       if (e.code === 'Enter' && phase === 'multiplayer' && e.target.matches('input'))
@@ -422,7 +482,14 @@ export async function launchRace(app, exit, sound) {
       else if (phase === 'pause') resume()
       else pause()
     }
-    const op = { KeyT: 'stats', KeyR: 'recover', KeyM: 'audio', KeyC: 'cam' }[e.code]
+    const op = {
+      KeyE: 'nitro',
+      KeyF: 'pulse',
+      KeyT: 'stats',
+      KeyR: 'recover',
+      KeyM: 'audio',
+      KeyC: 'cam',
+    }[e.code]
     if (op) action(op)
   })
   listen(window, 'keyup', (e) => held.delete(e.code))
@@ -448,7 +515,9 @@ export async function launchRace(app, exit, sound) {
       (pressed('ArrowRight', 'KeyD') ? 8 : 0) |
       (pressed('Space') ? 16 : 0) |
       (assist ? 32 : 0) |
-      (recovering ? recover : 0)
+      (recovering ? recover : 0) |
+      queued
+    queued = 0
     recovering = false
     return mask
   }
@@ -490,7 +559,7 @@ export async function launchRace(app, exit, sound) {
       }
       if (online.link ? online.link.finished() : player.finish) finish()
     }
-    engine?.update(s, automatic ? 0.68 : throttle)
+    engine?.update(s, automatic ? 0.68 : throttle, player.power, vehicle === 'bike')
     if (phase !== 'pause') {
       view.draw(
         phase === 'finish'
@@ -501,6 +570,7 @@ export async function launchRace(app, exit, sound) {
         now,
         dt,
         seat,
+        !automatic,
       )
       frames++
       span += elapsed
@@ -516,6 +586,7 @@ export async function launchRace(app, exit, sound) {
   }
   try {
     view = await renderRace($('canvas'), race.cars)
+    selectGrid()
     view.draw('intro', 0, 0)
     intro()
     const invite = new URLSearchParams(location.search).get('room')

@@ -1,3 +1,5 @@
+import { superbike } from './bike.mjs'
+import { trackEffects, vehicleEffects } from './effects.mjs'
 import { spray } from './spray.mjs'
 import * as T from 'three'
 import { HDRLoader } from 'three/addons/loaders/HDRLoader.js'
@@ -29,7 +31,7 @@ function atmosphere(scene, skyBytes) {
   const sky = new T.ShaderMaterial({
     side: T.BackSide,
     depthWrite: false,
-    uniforms: { pano: { value: map }, sun: { value: sun } },
+    uniforms: { pano: { value: map }, climate: { value: 0 }, sun: { value: sun } },
     vertexShader: `
       varying vec3 dir;
       void main(){
@@ -40,6 +42,7 @@ function atmosphere(scene, skyBytes) {
     fragmentShader: `
       varying vec3 dir;
       uniform sampler2D pano;
+      uniform float climate;
       uniform vec3 sun;
       void main(){
         vec3 d=normalize(dir);
@@ -52,18 +55,26 @@ function atmosphere(scene, skyBytes) {
         color+=vec3(1.,.425,.085)*(.011/(.013+r)+.085*exp(-3.*r));
         color+=vec3(9.,5.,2.)*(1.-smoothstep(.014,.017,r));
         color=mix(color,vec3(.73,.31,.19),.38*(1.-smoothstep(-.012,.05,d.y)));
+        if(climate>.5) {
+          float lum = dot(hdr,vec3(.21,.72,.07));
+          vec3 day=mix(vec3(.69,.89,1.2),vec3(.12,.36,.78),smoothstep(.0,.61,d.y));
+          vec3 dusk=mix(vec3(.29,.032,.24),vec3(.014,.011,.07),smoothstep(.0,.24,d.y));
+          color=climate<1.5?day*(.75+.54*min(lum,2.)):dusk*(.64+min(lum,.9));
+          color+=vec3(.58,.81,1.0)*(.008/(.019+r)+1.4*(1.-smoothstep(.019,.021,r)));
+        }
         gl_FragColor=vec4(min(vec3(13.),color),1.);
       }`,
   })
   mesh(scene, new T.SphereGeometry(1, 48, 24), sky).frustumCulled = false
   const water = new T.ShaderMaterial({
-    uniforms: { t: { value: 0 }, sun: { value: sun } },
+    uniforms: { t: { value: 0 }, climate: sky.uniforms.climate, sun: { value: sun } },
     vertexShader: `
       varying vec3 world;
       void main(){world=(modelMatrix*vec4(position,1.)).xyz;gl_Position=projectionMatrix*viewMatrix*vec4(world,1.);}`,
     fragmentShader: `
       varying vec3 world;
       uniform float t;
+      uniform float climate;
       uniform vec3 sun;
       float noise(vec2 p){
         vec2 q=fract(p);q=q*q*(3.-2.*q);
@@ -80,11 +91,18 @@ function atmosphere(scene, skyBytes) {
         float glitter=pow(max(0.,dot(sun,refl)),630.);
         vec3 c=mix(vec3(.013,.059,.084),vec3(.225,.153,.135),pow(1.-v.y,5.));
         c=c*(.6+.59*f)+vec3(5.,2.1,.5)*glitter;
-        gl_FragColor=vec4(mix(c,vec3(.68,.32,.2),smoothstep(350.,1700.,distance(cameraPosition,world))),1.);
+        vec3 horizon=vec3(.68,.32,.2);
+        if(climate>1.5) {
+          float stripe=pow(abs(sin(61.*atan(v.x,v.z)+.28*f)),18.);
+          vec3 neon=mix(vec3(.01,.54,1.),vec3(.91,.01,.42),.5+.5*sin(13.*atan(v.x,v.z)));
+          c=vec3(.012,.014,.064)*(.7+f)+neon*stripe*max(0.,f-.62)*.36+vec3(.37,.56,1.)*glitter;
+          horizon=vec3(.081,.018,.14);
+        }
+        gl_FragColor=vec4(mix(c,horizon,smoothstep(350.,1700.,distance(cameraPosition,world))),1.);
       }`,
   })
   mesh(scene, new T.PlaneGeometry(5200, 5200), water).rotateX(-Math.PI / 2)
-  return { map, water }
+  return { map, water, sky }
 }
 
 function film(renderer) {
@@ -155,13 +173,49 @@ export async function renderRace(canvas, cars) {
     tex.anisotropy = 8
     if (tex !== normalTex) tex.colorSpace = T.SRGBColorSpace
   }
-  const { map, water } = atmosphere(scene, skyBytes)
-  buildCoast(scene, { asphalt: asphaltTex, normal: normalTex, rock: rockTex })
-  const models = cars.map((c, i) => {
-    const model = vehicle(c.color, i === 0)
-    scene.add(model.root)
-    return model
-  })
+  const { map, water, sky } = atmosphere(scene, skyBytes)
+  const terrain = new T.Group()
+  scene.add(terrain)
+  const effects = trackEffects(scene, cars)
+  const colors = cars.map((c) => c.color)
+  const ambient = new T.HemisphereLight(0xa9cbff, 0x975037, 0.63)
+  scene.add(ambient)
+  let models = [],
+    currentCourse,
+    currentVehicle
+  function configure(course, vehicleId) {
+    if (currentCourse !== course) {
+      disposeScene(terrain, [asphaltTex, normalTex, rockTex])
+      terrain.clear()
+      buildCoast(terrain, { asphalt: asphaltTex, normal: normalTex, rock: rockTex }, course)
+      const alpine = course === 'summit',
+        city = course === 'harbor'
+      sky.uniforms.climate.value = alpine ? 1 : city ? 2 : 0
+      scene.fog.color.setHex(city ? 0x472264 : alpine ? 0xcadaea : 0xe6a985)
+      scene.fog.density = city ? 0.0019 : alpine ? 0.00115 : 0.00091
+      scene.environmentIntensity = city ? 0.14 : alpine ? 0.63 : 0.48
+      key.color.setHex(city ? 0x989bff : alpine ? 0xfff3e4 : 0xffac60)
+      key.intensity = city ? 1.25 : alpine ? 2.28 : 3.45
+      ambient.color.setHex(city ? 0x7ac7ff : 0xa9cbff)
+      ambient.groundColor.setHex(city ? 0x9f3984 : alpine ? 0x9baecb : 0x975037)
+      ambient.intensity = city ? 0.68 : alpine ? 1.23 : 0.63
+      currentCourse = course
+    }
+    if (currentVehicle !== vehicleId) {
+      for (const m of models) {
+        scene.remove(m.root)
+        disposeScene(m.root)
+      }
+      const bike = vehicleId === 'bike'
+      models = colors.map((color, i) => {
+        const m = (bike ? superbike : vehicle)(color, i === 0)
+        m.effects = vehicleEffects(m, bike)
+        scene.add(m.root)
+        return m
+      })
+      currentVehicle = vehicleId
+    }
+  }
   const key = new T.DirectionalLight(0xffac60, 3.45)
   renderer.shadowMap.enabled = true
   renderer.shadowMap.type = T.PCFShadowMap
@@ -171,7 +225,7 @@ export async function renderRace(canvas, cars) {
   key.shadow.bias = -0.00018
   key.shadow.normalBias = 0.021
   key.shadow.camera.updateProjectionMatrix()
-  scene.add(key, key.target, new T.HemisphereLight(0xa9cbff, 0x975037, 0.63))
+  scene.add(key, key.target)
   const fx = film(renderer)
   const trail = spray(scene)
   function resize() {
@@ -187,8 +241,9 @@ export async function renderRace(canvas, cars) {
   const watcher = new ResizeObserver(resize)
   watcher.observe(canvas)
   resize()
-  let cameraDirection = null
-  function draw(mode, now, dt, seat = 0) {
+  let cameraDirection = null,
+    rush = 0
+  function draw(mode, now, dt, seat = 0, manual = true) {
     const s = cars[seat].state
     const f = road(s[0])
     const position = f.point(s[1], 0.038)
@@ -212,6 +267,7 @@ export async function renderRace(canvas, cars) {
       )
       m.root.rotateY(-state[2])
       m.update(state)
+      m.effects(cars[i].power, now)
     }
     const around = mode === 'intro' || mode === 'finish'
     const speed = Math.min(1, s[3] / 64)
@@ -223,19 +279,23 @@ export async function renderRace(canvas, cars) {
     camera.up.copy(up)
     if (!cameraDirection || around || !dt) cameraDirection = forward.clone()
     cameraDirection.lerp(forward, 1 - Math.exp(-dt * 6.8)).normalize()
+    const bike = currentVehicle === 'bike'
     if (around) {
       const angle = mode === 'finish' ? now * 0.38 : 0.36 + Math.sin(now * 0.29) * 0.157
       camera.position
         .copy(position)
-        .addScaledVector(f.forward, -Math.cos(angle) * (vertical ? 9.45 : 6.56))
-        .addScaledVector(f.right, Math.sin(angle) * (vertical ? 9.45 : 6.56))
+        .addScaledVector(f.forward, -Math.cos(angle) * (vertical ? 9.45 : 6.56) * (bike ? 0.73 : 1))
+        .addScaledVector(f.right, Math.sin(angle) * (vertical ? 9.45 : 6.56) * (bike ? 0.73 : 1))
         .addScaledVector(up, 1.27 + 0.26 * Math.sin(now * 0.29))
       const target = position.clone().addScaledVector(up, vertical ? 1.47 : 0.91)
       if (mode === 'intro') target.addScaledVector(f.right, vertical ? -0.38 : -1.19)
       camera.lookAt(target)
       camera.fov = vertical ? 51 : 36
     } else if (mode === 'hood') {
-      camera.position.copy(position).addScaledVector(forward, 0.61).addScaledVector(up, 1.17)
+      camera.position
+        .copy(position)
+        .addScaledVector(forward, 0.61)
+        .addScaledVector(up, bike ? 1.52 : 1.17)
       camera.lookAt(camera.position.clone().addScaledVector(forward, 20).addScaledVector(up, -1.8))
       camera.fov = 71 + speed * 9
     } else {
@@ -251,7 +311,10 @@ export async function renderRace(canvas, cars) {
       camera.rotateZ(-s[8] * 0.0018)
       camera.fov = (far ? 53 : 56) + speed * 10 + (vertical ? 13 : 0)
     }
+    rush = around ? 0 : rush + ((cars[seat].power.burn ? 1 : 0) - rush) * (1 - Math.exp(-dt * 8))
+    camera.fov += rush * 10
     camera.updateProjectionMatrix()
+    effects(cars[seat], now, !around && manual, camera)
     const focus = position.clone().addScaledVector(f.forward, 19)
     key.target.position.copy(focus)
     key.position.copy(focus).addScaledVector(sun, 136)
@@ -261,6 +324,7 @@ export async function renderRace(canvas, cars) {
   }
   return {
     draw,
+    configure,
     dispose() {
       watcher.disconnect()
       disposeScene(scene)

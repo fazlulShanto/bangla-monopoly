@@ -37,13 +37,34 @@ export function motor() {
     scrub = noise(1380, 6),
     thud = noise(104, 0.68)
   const adjust = (param, value) => param.setTargetAtTime(value, audio.currentTime, 0.032)
+  const jet = noise(1680, 0.63)
+  let wasHit = false,
+    wasFired = false
+  function discharge(hit) {
+    const tone = audio.createOscillator(),
+      gain = audio.createGain(),
+      start = audio.currentTime
+    tone.type = hit ? 'sawtooth' : 'triangle'
+    tone.frequency.setValueAtTime(hit ? 164 : 860, start)
+    tone.frequency.exponentialRampToValueAtTime(42, start + 0.29)
+    gain.gain.setValueAtTime(0.29, start)
+    gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.4)
+    tone.connect(gain).connect(output)
+    tone.start()
+    tone.stop(start + 0.42)
+  }
   return {
     sound(on) {
       if (on) audio.resume()
       adjust(output.gain, on ? 0.45 : 0)
     },
-    update(s, gas) {
-      const hz = Math.max(s[11], 950) / 30
+    update(s, gas, power, bike) {
+      if (power.stun && !wasHit) discharge(true)
+      if (power.flash && !wasFired) discharge(false)
+      wasHit = !!power.stun
+      wasFired = !!power.flash
+      adjust(jet, power.burn ? 0.27 : 0)
+      const hz = Math.max(s[11], 950) / (bike ? 19 : 30)
       for (const { wave, ratio } of tones) adjust(wave.frequency, hz * ratio)
       adjust(filter.frequency, 190 + hz * (1.55 + gas * 2.9))
       adjust(wind, 0.24 * (s[3] / 62) ** 1.7)

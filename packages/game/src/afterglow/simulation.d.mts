@@ -1,6 +1,8 @@
+import type { RaceView } from './protocol.ts';
+import type { Power } from './powers.mjs';
 export function createRace(bytes: BufferSource, solo?: boolean): {
-  reset(count?: number): void;
+  reset(count?: number, course?: RaceView['course'], vehicle?: RaceView['vehicle']): void;
   readonly ticks: number;
-  readonly cars: Array<{ finish: number; state: Float64Array; lapTimes: number[] }>;
+  readonly cars: Array<{ finish: number; state: Float64Array; bike: boolean; power: Power; lapTimes: number[] }>;
   tick(keys?: number[] | number): void;
 };

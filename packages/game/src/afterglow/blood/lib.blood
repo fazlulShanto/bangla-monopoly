@@ -34,12 +34,49 @@ pub fn drive(mut s: [f64], throttle: f64, brake: f64, steer: f64, hand: f64, cur
     advance(mut s, throttle, brake, angle, 7.5, hand, curve, grade, bank)
 }
 
+// AI riders share the launch and corner-exit acceleration of human riders.
+@export("bike_drive")
+pub fn bike_drive(mut s: [f64], throttle: f64, brake: f64, steer: f64, hand: f64, curve: f64, grade: f64, bank: f64) {
+    if s.len() != 16 { return }
+    let speed = s[3]
+    let angle = steer * 0.53 / (1.0 + 0.0075 * speed * speed)
+    advance(mut s, throttle, brake, angle, 12.0, hand, curve, grade, bank)
+    if brake == 0.0 && hand == 0.0 {
+        s[3] += bike_pull(speed, throttle)
+    }
+}
+
+priv fn bike_pull(speed: f64, gas: f64) -> f64 {
+    2.25 * gas * std.f64.clamp(1.0 - speed / 58.0, 0.0, 1.0) * DT
+}
+
 // Keyboard and touch use identical recorded inputs. The rack responds quickly to
 // a press. Heading correction takes over on release so it cannot fight the driver.
 @export("driver")
-pub fn driver(mut s: [f64], keys: u8, curve: f64, grade: f64, bank: f64, ahead: f64, limit: f64) {
+pub fn driver(mut s: [f64], keys: u16, curve: f64, grade: f64, bank: f64, ahead: f64, limit: f64) {
     if s.len() != 16 { return }
-    let gas: f64 = if keys & 1 != 0 { 1.0 } else { 0.0 }
+    // Only the simulation can set the disabled flag. Let a stunned car coast
+    // along the road so a lost input cannot carry it through a guardrail.
+    if keys & 1024 != 0 {
+        s[3] *= 0.9925
+        s[1] *= 0.997
+        s[2] *= 0.93
+        s[4] *= 0.9
+        s[5] *= 0.9
+        s[6] *= 0.9
+        s[7] = -s[3] * 0.45
+        s[8] *= 0.93
+        s[9] *= 0.94
+        s[11] = std.f64.max(980.0, s[11] * 0.98)
+        s[13] = 1.0
+        s[14] *= 0.9
+        s[0] += s[3] * DT
+        s[15] += s[3] * DT
+        return
+    }
+    let bike = keys & 2048 != 0
+    let nitro = keys & 256 != 0 && keys & 18 == 0
+    let gas: f64 = if keys & 1 != 0 || nitro { 1.0 } else { 0.0 }
     let brake: f64 = if keys & 2 != 0 { 1.0 } else { 0.0 }
     let left: f64 = if keys & 4 != 0 { 1.0 } else { 0.0 }
     let right: f64 = if keys & 8 != 0 { 1.0 } else { 0.0 }
@@ -48,7 +85,8 @@ pub fn driver(mut s: [f64], keys: u8, curve: f64, grade: f64, bank: f64, ahead: 
     let lock = 0.43 / (1.0 + 0.0036 * speed * speed)
     let angle = (right - left) * lock
     if keys & 32 != 0 && hand == 0.0 {
-        let slow = std.f64.clamp((speed - limit) * 0.38, 0.0, 0.9)
+        let ceiling = if nitro && limit >= 63.0 { 78.0 } else { limit }
+        let slow = std.f64.clamp((speed - ceiling) * 0.38, 0.0, 0.9)
         brake = std.f64.max(brake, slow)
         gas *= 1.0 - slow
         if right == left {
@@ -64,7 +102,17 @@ pub fn driver(mut s: [f64], keys: u8, curve: f64, grade: f64, bank: f64, ahead: 
             gas *= 1.0 - 0.35 * std.f64.clamp(speed / 23.0, 0.0, 1.0)
         }
     }
-    advance(mut s, gas, brake, angle, 14.0, hand, curve, grade, bank)
+    // The lightweight bike turns in sooner and pulls harder out of slow corners.
+    let response: f64 = if bike { 20.0 } else { 14.0 }
+    advance(mut s, gas, brake, angle, response, hand, curve, grade, bank)
+    if bike && brake == 0.0 && hand == 0.0 {
+        s[3] += bike_pull(speed, gas)
+    }
+    if nitro && brake == 0.0 {
+        let thrust = 9.2 * std.f64.clamp((80.0 - speed) / 18.0, 0.0, 1.0)
+        s[3] += thrust * DT
+        s[7] += thrust * DT * 9.0
+    }
 }
 
 priv fn advance(mut s: [f64], throttle: f64, brake: f64, angle: f64, response: f64, hand: f64, curve: f64, grade: f64, bank: f64) {
@@ -145,10 +193,19 @@ priv fn advance(mut s: [f64], throttle: f64, brake: f64, angle: f64, response: f
 // Equal-mass contacts. Separate along the shallower axis and only impulse closing cars.
 @export("contact")
 pub fn contact(mut a: [f64], mut b: [f64], gap: f64) {
+    separate(mut a, mut b, gap, 4.45, 1.93)
+}
+
+@export("bike_contact")
+pub fn bike_contact(mut a: [f64], mut b: [f64], gap: f64) {
+    separate(mut a, mut b, gap, 2.28, 0.86)
+}
+
+priv fn separate(mut a: [f64], mut b: [f64], gap: f64, wheel_length: f64, span: f64) {
     if a.len() != 16 || b.len() != 16 { return }
     let dx = b[1] - a[1]
-    let depth = 4.45 - std.f64.abs(gap)
-    let width = 1.93 - std.f64.abs(dx)
+    let depth = wheel_length - std.f64.abs(gap)
+    let width = span - std.f64.abs(dx)
     if depth <= 0.0 || width <= 0.0 { return }
     let along = depth < width
     let sign: f64 = if (if along { gap } else { dx }) >= 0.0 { 1.0 } else { -1.0 }

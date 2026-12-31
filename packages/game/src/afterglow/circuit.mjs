@@ -2,9 +2,11 @@ import { CatmullRomCurve3, Vector3 } from 'three'
 
 export const laps = 2
 export const step = 1 / 120
-// The same arc-length samples drive the physics, road meshes and course map.
-const line = new CatmullRomCurve3(
-  [
+
+export const courses = { coast: 'Cape Sol Circuit', summit: 'Summit Pass', harbor: 'Neon Harbor' }
+export const vehicles = { gt: 'GT coupe', bike: 'Superbike' }
+const routes = {
+  coast: [
     [0, 18, 0],
     [0, 18, -140],
     [0, 18, -280],
@@ -30,60 +32,130 @@ const line = new CatmullRomCurve3(
     [66, 17, 209],
     [11, 17, 164],
     [0, 18, 88],
-  ].map((v) => new Vector3(...v)),
-  true,
-)
-line.arcLengthDivisions = 8000
-export const length = line.getLength()
-export const wrap = (s) => ((s % length) + length) % length
-const count = Math.ceil(length)
-const points = Array.from({ length: count }, (_, i) => line.getPointAt(i / count))
-const at = (i) => points[(i + count) % count]
-const samples = points.map((p, i) => {
-  const d = at(i + 1)
-    .clone()
-    .sub(at(i - 1))
-    .normalize()
-  const a = p
+  ],
+  summit: [
+    [0, 18, 0],
+    [0, 18, -140],
+    [0, 22, -264],
+    [38, 34, -380],
+    [143, 50, -447],
+    [244, 58, -423],
+    [316, 64, -315],
+    [424, 72, -269],
+    [541, 77, -296],
+    [623, 84, -402],
+    [730, 93, -436],
+    [838, 98, -361],
+    [827, 91, -238],
+    [721, 81, -158],
+    [624, 70, -96],
+    [598, 63, 5],
+    [642, 55, 135],
+    [600, 42, 258],
+    [498, 35, 320],
+    [384, 29, 293],
+    [303, 28, 200],
+    [211, 26, 160],
+    [93, 23, 194],
+    [15, 19, 144],
+    [0, 18, 71],
+  ],
+  harbor: [
+    [0, 18, 0],
+    [0, 18, -140],
+    [0, 18, -310],
+    [14, 18, -464],
+    [93, 19, -549],
+    [275, 20, -559],
+    [420, 22, -546],
+    [502, 25, -456],
+    [516, 25, -326],
+    [570, 24, -228],
+    [708, 22, -200],
+    [829, 20, -159],
+    [868, 18, -35],
+    [827, 18, 96],
+    [711, 18, 160],
+    [514, 18, 160],
+    [399, 19, 205],
+    [316, 21, 328],
+    [198, 22, 356],
+    [67, 20, 312],
+    [4, 18, 191],
+    [0, 18, 89],
+  ],
+}
+// Per-course samplers let one server simulate simultaneous races on different maps.
+function buildCircuit(id) {
+  const line = new CatmullRomCurve3(
+    routes[id].map((v) => new Vector3(...v)),
+    true,
+  )
+  line.arcLengthDivisions = 8000
+  const length = line.getLength()
+  const wrap = (s) => ((s % length) + length) % length
+  const count = Math.ceil(length)
+  const points = Array.from({ length: count }, (_, i) => line.getPointAt(i / count))
+  const at = (i) => points[(i + count) % count]
+  const samples = points.map((p, i) => {
+    const d = at(i + 1)
       .clone()
-      .sub(at(i - 4))
-      .normalize(),
-    b = at(i + 4)
-      .clone()
-      .sub(p)
+      .sub(at(i - 1))
       .normalize()
-  const k = ((a.x * b.z - a.z * b.x) * count) / (4 * length)
-  return { p, d, k, grade: d.y, bank: Math.max(-0.095, Math.min(0.095, k * 6)) }
-})
-export function sample(s) {
-  return samples[Math.floor((wrap(s) * count) / length) % count]
-}
-export function road(s) {
-  const n = (wrap(s) * count) / length
-  const i = Math.floor(n),
-    f = n - i
-  const a = samples[i % count],
-    b = samples[(i + 1) % count]
-  const p = a.p.clone().lerp(b.p, f)
-  const forward = a.d.clone().lerp(b.d, f).normalize()
-  const right = new Vector3(-forward.z, 0, forward.x)
-    .normalize()
-    .applyAxisAngle(forward, a.bank + (b.bank - a.bank) * f)
-  const up = right.clone().cross(forward)
-  return {
-    p,
-    forward,
-    right,
-    up,
-    point(x, y = 0) {
-      return p.clone().addScaledVector(right, x).addScaledVector(up, y)
-    },
+    const a = p
+        .clone()
+        .sub(at(i - 4))
+        .normalize(),
+      b = at(i + 4)
+        .clone()
+        .sub(p)
+        .normalize()
+    const k = ((a.x * b.z - a.z * b.x) * count) / (4 * length)
+    return { p, d, k, grade: d.y, bank: Math.max(-0.095, Math.min(0.095, k * 6)) }
+  })
+  function sample(s) {
+    return samples[Math.floor((wrap(s) * count) / length) % count]
   }
+  function road(s) {
+    const n = (wrap(s) * count) / length
+    const i = Math.floor(n),
+      f = n - i
+    const a = samples[i % count],
+      b = samples[(i + 1) % count]
+    const p = a.p.clone().lerp(b.p, f)
+    const forward = a.d.clone().lerp(b.d, f).normalize()
+    const right = new Vector3(-forward.z, 0, forward.x)
+      .normalize()
+      .applyAxisAngle(forward, a.bank + (b.bank - a.bank) * f)
+    const up = right.clone().cross(forward)
+    return {
+      p,
+      forward,
+      right,
+      up,
+      point(x, y = 0) {
+        return p.clone().addScaledVector(right, x).addScaledVector(up, y)
+      },
+    }
+  }
+  // Propagate each bend's grip-limited velocity backwards with braking room.
+  for (const p of samples) p.limit = Math.min(64, Math.sqrt(8.8 / (Math.abs(p.k) + 0.00005)))
+  for (let i = 2 * count - 1; i >= 0; i--) {
+    const p = samples[i % count],
+      next = samples[(i + 1) % count]
+    p.limit = Math.min(p.limit, Math.sqrt(next.limit ** 2 + (14 * length) / count))
+  }
+
+  return { length, wrap, sample, road }
 }
-// Propagate each bend's grip-limited velocity backwards with braking room.
-for (const p of samples) p.limit = Math.min(64, Math.sqrt(8.8 / (Math.abs(p.k) + 0.00005)))
-for (let i = 2 * count - 1; i >= 0; i--) {
-  const p = samples[i % count],
-    next = samples[(i + 1) % count]
-  p.limit = Math.min(p.limit, Math.sqrt(next.limit ** 2 + (14 * length) / count))
+const cache = new Map()
+export function circuit(id = 'coast') {
+  if (!Object.hasOwn(courses, id)) throw Error('Unknown circuit')
+  if (!cache.has(id)) cache.set(id, buildCircuit(id))
+  return cache.get(id)
+}
+// The renderer has one active course per tab. Simulations always use their own sampler.
+export let { length, wrap, sample, road } = circuit()
+export function showCircuit(id) {
+  ;({ length, wrap, sample, road } = circuit(id))
 }

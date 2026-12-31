@@ -814,3 +814,253 @@
 
 .race-room .grid-hint { display: flex; align-items: center; justify-content: space-between; }
 .race button.copy-link { min-height: 32px; color: var(--sun); font-size: 14px; }
+
+.race-selectors {
+  display: grid;
+  grid-template-columns: 1.35fr 1fr;
+  gap: 12px;
+  margin: 25px 0 14px;
+  width: min(405px, 90vw);
+  pointer-events: auto;
+}
+.race-selectors label,
+.race-room .race-selectors label {
+  min-width: 0;
+  text-align: left;
+  color: #fff8e8;
+  text-transform: uppercase;
+  font-weight: 800;
+  font-size: 11px;
+  letter-spacing: 0.1em;
+  margin: 0;
+  text-shadow: 0 1px 4px #090d18;
+}
+.race-selectors select {
+  display: block;
+  color: #fff;
+  background: #0b1220ce;
+  border: 1px solid #ffffff70;
+  border-radius: 6px;
+  font:
+    750 15px Manrope,
+    sans-serif;
+  margin-top: 6px;
+  padding: 0 10px;
+  height: 44px;
+  width: 100%;
+  cursor: pointer;
+}
+.race-selectors select:disabled {
+  opacity: 1;
+  cursor: default;
+  border-color: #ffffff24;
+}
+.race-room .race-selectors {
+  margin: 0;
+  width: 100%;
+}
+.race[data-mode='lobby'] .race-room {
+  gap: clamp(8px, 1.35vh, 14px);
+}
+.race[data-mode='lobby'] .race-room h1 {
+  font-size: clamp(38px, 6.6vh, 64px);
+}
+.race[data-mode='lobby'] .drivers li {
+  height: clamp(29px, 4.7vh, 44px);
+}
+.inventory,
+.race-power-note {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  gap: 12px;
+  bottom: 5%;
+}
+.race .inventory button {
+  --color: #55e6ff;
+  background: #080f1ddd;
+  border: 1px solid color-mix(in srgb, var(--color) 65%, transparent);
+  border-radius: 8px;
+  padding: 8px 12px;
+  color: var(--color);
+  touch-action: none;
+  min-height: 54px;
+  gap: 10px;
+  overflow: hidden;
+  position: relative;
+}
+.race .inventory [data-race='pulse'] {
+  --color: #ff7186;
+}
+.inventory button::after {
+  content: '';
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  width: 100%;
+  height: 3px;
+  background: var(--color);
+  transform: scaleX(var(--remaining, 0));
+  transform-origin: left;
+}
+.inventory button[data-stock='0']:not(.active) {
+  border-color: #ffffff5e;
+}
+.inventory button.active {
+  box-shadow: 0 0 16px color-mix(in srgb, var(--color) 38%, transparent);
+  border-color: var(--color);
+}
+.inventory button b {
+  display: block;
+  text-transform: uppercase;
+  font:
+    italic 800 18px/1 Barlow,
+    sans-serif;
+  letter-spacing: 0.035em;
+  color: white;
+  min-width: 48px;
+  text-align: left;
+}
+.inventory kbd {
+  color: #fff;
+  font:
+    800 12px Manrope,
+    sans-serif;
+  border: 1px solid #ffffff80;
+  border-radius: 4px;
+  padding: 3px 6px;
+}
+.inventory .cells {
+  display: flex;
+  gap: 4px;
+  margin-top: 6px;
+}
+.cells i {
+  background: #ffffff38;
+  flex: 1;
+  height: 5px;
+  transform: skewX(-15deg);
+}
+[data-stock='1'] .cells i:first-child,
+[data-stock='2'] .cells i {
+  background: var(--color);
+  box-shadow: 0 0 6px var(--color);
+}
+.race-note,
+.race-power-note {
+  bottom: calc(5% + 70px);
+}
+.race-power-note {
+  pointer-events: none;
+  padding: 5px 13px;
+  font:
+    italic 800 23px Barlow,
+    sans-serif;
+  letter-spacing: 0.03em;
+  color: #fff;
+  text-shadow: 0 2px 4px #000;
+  text-transform: uppercase;
+  white-space: nowrap;
+  background: #091224bb;
+  border-radius: 5px;
+}
+.race-power-note:empty,
+.race-overlay:has(.race-power-note:not(:empty)) .race-note {
+  display: none;
+}
+@media (max-width: 1130px) {
+  .drive-keys {
+    gap: 12px;
+    font-size: 11px;
+  }
+  .drive-keys kbd {
+    font-size: 11px;
+    min-width: 19px;
+    padding: 3px;
+  }
+}
+@media (max-width: 890px) {
+  .drive-keys {
+    flex-wrap: wrap;
+    max-width: 90%;
+    justify-content: center;
+  }
+}
+@media (pointer: coarse), (max-width: 740px) {
+  .inventory {
+    gap: 8px;
+  }
+  .inventory kbd {
+    display: none;
+  }
+  .race .inventory button {
+    padding: 7px;
+    gap: 5px;
+    min-height: 52px;
+  }
+  .inventory button b {
+    font-size: 16px;
+    min-width: 42px;
+  }
+  .inventory button svg {
+    width: 19px;
+  }
+}
+@media (max-width: 650px) and (orientation: portrait) {
+  .race-selectors {
+    margin: 13px 0 9px;
+    gap: 7px;
+  }
+  .race-selectors select {
+    font-size: 13px;
+    padding: 0 5px;
+    height: 40px;
+  }
+  .inventory {
+    left: 4vw;
+    transform: none;
+    bottom: calc(5% + 68px);
+  }
+  .race .inventory button {
+    padding: 5px;
+    min-height: 49px;
+  }
+  .race-map {
+    left: auto;
+    right: 4vw;
+    bottom: auto;
+    top: 12%;
+    width: 16vw;
+  }
+  .race-note,
+  .race-power-note {
+    bottom: calc(5% + 134px);
+    font-size: 16px;
+  }
+}
+@media (max-height: 530px) {
+  .race-selectors {
+    margin: 9px 0;
+  }
+  .race-selectors select {
+    height: 35px;
+    margin-top: 4px;
+  }
+  .race-note,
+  .race-power-note {
+    font-size: 16px;
+  }
+}
+@media (max-width: 580px) and (orientation: landscape) {
+  .inventory {
+    bottom: calc(5% + 65px);
+  }
+  .race .inventory button {
+    min-height: 40px;
+  }
+  .race-note,
+  .race-power-note {
+    bottom: calc(5% + 110px);
+  }
+}

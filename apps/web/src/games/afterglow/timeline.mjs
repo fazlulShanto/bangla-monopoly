@@ -1,5 +1,8 @@
 import { AI, recover, settleTicks, tickAt } from '@deshi/game/afterglow/constants.mjs'
 
+import { PULSE, NITRO } from '@deshi/game/afterglow/powers.mjs'
+
+const oneShot = recover | PULSE | NITRO
 // Each client runs the same six cars. Apply local keys immediately, and replay
 // from the last checkpoint before a delayed remote change. Only changes go on the wire.
 export function timeline(race, grid, wake) {
@@ -62,7 +65,7 @@ export function timeline(race, grid, wake) {
       add(event)
       pending.push(event)
       wake()
-      last = mask & ~recover
+      last = mask & ~oneShot
     }
     const before = race.ticks
     // Bound the work when returning after a long background suspension.
@@ -73,9 +76,9 @@ export function timeline(race, grid, wake) {
         if (checkpoints.length > 12) checkpoints.shift()
       }
       const entries = changes.get(race.ticks)
-      if (entries) for (const [, i, value] of entries) keys[i] = value
+      if (entries) for (const [, i, value] of entries) keys[i] = value | (keys[i] & oneShot)
       race.tick(keys)
-      if (entries) for (const [, i] of entries) keys[i] &= ~recover
+      if (entries) for (const [, i] of entries) keys[i] &= ~oneShot
     }
     return race.ticks - before
   }
@@ -84,7 +87,6 @@ export function timeline(race, grid, wake) {
       round: grid.round,
       cursor,
       inputs: pending.slice(0, 24).map(([at, , key, seq]) => [seq, at, key]),
-
     }
   }
   function finished() {

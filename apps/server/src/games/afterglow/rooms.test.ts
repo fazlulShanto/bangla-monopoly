@@ -45,15 +45,33 @@ test('private race channels, invitations, driver inputs and host transfer throug
     expect(updates).toContain(channel);
     const start = { op: 'start', code, round: 0, cursor: 0 };
     expect((await send(guest, start)).status).toBe(400);
+    expect(view.course).toBe('coast');
+    expect(view.vehicle).toBe('gt');
+    const setup = { ...start, op: 'setup', course: 'harbor', vehicle: 'bike' };
+    expect((await send(guest, setup)).status).toBe(400);
+    expect((await send(host, { ...setup, course: 'unknown' })).status).toBe(400);
+    expect((await send(host, { ...setup, vehicle: 'unknown' })).status).toBe(400);
+    await ok(host, setup);
+    const synced = await ok(guest, { ...start, op: 'sync' });
+    expect(synced.course).toBe('harbor');
+    expect(synced.vehicle).toBe('bike');
     const grid = await ok(host, start);
+    expect(grid.vehicle).toBe('bike');
+    expect((await send(host, { ...setup, course: 'summit', round: grid.round })).status).toBe(400);
     const drive = { op: 'drive', code, round: grid.round, cursor: 0, inputs: [[1, 0, 37]] };
     expect((await send(guest, { ...drive, done: true })).status).toBe(400);
     expect((await send(guest, { ...drive, inputs: [[1, 0, 37], [4, 1, 41]] })).status).toBe(400);
+    for (const keys of [128 | 256, 1024, 2048]) {
+      expect((await send(guest, { ...drive, inputs: [[1, 0, keys]] })).status).toBe(400);
+    }
     expect((await ok(guest, drive)).start).toBe(grid.start);
     expect((await ok(guest, drive)).cursor).toBe(1);
     expect((await ok(host, { ...drive, inputs: [] })).events).toEqual([[0, 1, 37, 1]]);
+    const powers = 33 | 256 | 512;
+    const item = await ok(guest, { ...drive, cursor: 1, inputs: [[2, 0, powers]] });
+    expect(item.events).toEqual([[0, 1, powers, 2]]);
     await ok(host, { op: 'leave', code });
-    const next = await ok(guest, { ...drive, cursor: 1, inputs: [] });
+    const next = await ok(guest, { ...drive, cursor: 2, inputs: [] });
     expect(next.host).toBe(1);
     expect(next.players[0].bot).toBe(true);
     expect(next.events[0][2]).toBe(AI);
@@ -67,7 +85,7 @@ test('the server scores two laps before permitting a rematch and rejects expired
   const rooms = new RaceRooms({ async publish() {} }, () => now);
   const token = identity();
   try {
-    const { code } = rooms.handle(token, { op: 'create', name: 'Host' })!;
+    const { code } = rooms.handle(token, { op: 'create', name: 'Host', course: 'summit', vehicle: 'bike' })!;
     const base = { code, cursor: 0, round: 0 };
     const { start } = rooms.handle(token, { op: 'start', ...base })!;
     const race = { ...base, round: 1 };
@@ -82,6 +100,9 @@ test('the server scores two laps before permitting a rematch and rejects expired
     }
     const lobby = rooms.handle(token, { op: 'again', ...race })!;
     expect(lobby.start).toBe(0);
+    expect(lobby.course).toBe('summit');
+    expect(lobby.vehicle).toBe('bike');
+    rooms.handle(token, { op: 'setup', ...race, course: 'coast', vehicle: 'gt' });
     expect(lobby.cursor).toBe(0);
     rooms.handle(token, { op: 'fill', ...race, fill: false });
     expect(() => rooms.handle(token, { op: 'start', ...race })).toThrow(/another driver/);

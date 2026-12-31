@@ -42,3 +42,42 @@ test "rear impact conserves momentum and separates cars" {
     assert a[3] < b[3] && a[3] + b[3] == 50.0
     assert b[0] - a[0] > 4.44
 }
+
+test "nitro adds thrust and the knockout overrides gas and nitro" {
+    let normal = Vec.filled<f64>(16, 0.0)
+    let boosted = Vec.filled<f64>(16, 0.0)
+    for _ in 0..120 {
+        driver(mut normal, 33, 0.0, 0.0, 0.0, 0.0, 64.0)
+        driver(mut boosted, 289, 0.0, 0.0, 0.0, 0.0, 64.0)
+    }
+    assert boosted[3] > normal[3] + 7.0
+    let speed = boosted[3]
+    let distance = boosted[0]
+    for _ in 0..192 {
+        driver(mut boosted, 1317, 0.0, 0.0, 0.0, 0.0, 64.0)
+    }
+    assert boosted[3] < speed * 0.3 && boosted[0] > distance
+    assert boosted[1] == 0.0
+}
+
+test "bikes have a narrower clearance than cars" {
+    let a = Vec.filled<f64>(16, 0.0)
+    let b = Vec.filled<f64>(16, 0.0)
+    b[1] = 1.1
+    bike_contact(mut a, mut b, 0.0)
+    assert b[1] == 1.1
+    contact(mut a, mut b, 0.0)
+    assert b[1] > 1.1
+}
+
+test "AI and player superbikes share launch acceleration" {
+    let ai = Vec.filled<f64>(16, 0.0)
+    let human = Vec.filled<f64>(16, 0.0)
+    let car = Vec.filled<f64>(16, 0.0)
+    for _ in 0..120 {
+        bike_drive(mut ai, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+        driver(mut human, 2049, 0.0, 0.0, 0.0, 0.0, 64.0)
+        drive(mut car, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+    }
+    assert human[3] == ai[3] && human[3] > car[3]
+}
