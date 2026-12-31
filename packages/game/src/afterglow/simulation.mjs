@@ -1,4 +1,4 @@
-import { circuit, step, laps } from './circuit.mjs'
+import { circuit, step, laps, deckHeight, rampRun, rampRise } from './circuit.mjs'
 import { AI, colors, recover, sensitivityMask, tickRate } from './constants.mjs'
 
 import {
@@ -21,15 +21,23 @@ export function createRace(bytes, solo = false) {
   const api = new WebAssembly.Instance(new WebAssembly.Module(bytes)).exports
   api.__wasm_call_ctors?.()
   const pool = colors.map((color, i) => {
-    const ptr = api.blood_alloc(128, 16)
+    const ptr = api.blood_alloc(192, 16)
     const state = new Float64Array(api.memory.buffer, ptr, 16)
-    return { color, name: names[i], ptr, state, pace: [0.92, 0.91, 0.875, 0.895, 0.86, 0.88][i] }
+    const air = new Float64Array(api.memory.buffer, ptr + state.byteLength, 8)
+    return {
+      color,
+      name: names[i],
+      ptr,
+      state,
+      air,
+      pace: [0.92, 0.91, 0.875, 0.895, 0.86, 0.88][i],
+    }
   })
   const cars = []
   const commands = []
   let course = 'coast',
     vehicle = 'gt'
-  let { length, wrap, sample } = circuit(course)
+  let { length, wrap, sample, ramps } = circuit(course)
   const gap = (a, b) => wrap(b[0] - a[0] + length / 2) - length / 2
   let ticks,
     standing,
@@ -38,11 +46,12 @@ export function createRace(bytes, solo = false) {
     humans = humanSeats
     course = map
     vehicle = model
-    ;({ length, wrap, sample } = circuit(course))
+    ;({ length, wrap, sample, ramps } = circuit(course))
     ticks = 0
     cars.splice(0, cars.length, ...pool.slice(0, count))
     for (const [i, c] of cars.entries()) {
       c.state.fill(0)
+      c.air.fill(0)
       c.state[0] = -4 - (count - 1 - i) * 7.8
       c.state[1] = count === 1 ? 0 : i % 2 ? -2.7 : 2.7
       c.state[10] = 1
@@ -149,6 +158,28 @@ export function createRace(bytes, solo = false) {
     }
   }
 
+  // Check the swept distance after contacts, so a push across the lip also launches.
+  function rampStep(car) {
+    const { state: s, air } = car
+    if (air[3]) return
+    air[6] = Math.max(0, air[6] - step)
+    const d = wrap(s[0])
+    for (const lip of ramps) {
+      if (d < lip - rampRun) break
+      if (d < lip) {
+        const t = 1 + (d - lip) / rampRun
+        air[0] = deckHeight(t)
+        air[1] = Math.atan((2 * rampRise * t) / rampRun)
+        return
+      }
+      if (car.previous < s[0] - (d - lip)) {
+        api.launch(car.ptr, 16, air.byteOffset, 8, rampRise, (2 * rampRise) / rampRun)
+        return
+      }
+    }
+    air[0] = air[1] = 0
+  }
+
   function tick(input) {
     ticks++
     const clock = ticks * step
@@ -164,6 +195,22 @@ export function createRace(bytes, solo = false) {
     for (const [i, car] of cars.entries()) {
       const s = car.state
       const keys = commands[i]
+      if (ramps.length) car.previous = s[0]
+      const air = car.air
+      if (air[3]) {
+        const steer =
+          keys & AI
+            ? 0
+            : typeof keys === 'object'
+              ? keys.steer
+              : Number(!!(keys & 8)) - Number(!!(keys & 4))
+        api.fly(car.ptr, 16, air.byteOffset, 8, steer, car.power.burn > 0)
+        if (!air[3] && air[4] && car.power.nitro < CAPACITY) {
+          air[7] = 1
+          car.power.nitro++
+        }
+        continue
+      }
       if (car.power.stun) {
         api.driver(car.ptr, 16, DISABLED, 0, 0, 0, 0, 0)
         continue
@@ -201,11 +248,13 @@ export function createRace(bytes, solo = false) {
           b = cars[j],
           d = gap(a.state, b.state)
         if (a.power.stun || b.power.stun || a.power.shield || b.power.shield) continue
+        if (a.air[3] || b.air[3]) continue
         if (a.bike) {
           if (Math.abs(d) < 2.63) api.bike_contact(a.ptr, 16, b.ptr, 16, d)
         } else if (Math.abs(d) < 4.45) api.contact(a.ptr, 16, b.ptr, 16, d)
       }
     for (const car of cars) {
+      if (ramps.length) rampStep(car)
       collect(car, length)
       if (!car.finish && car.state[0] >= car.lap * length) {
         car.lapTimes.push(clock - car.lapStart)
@@ -229,6 +278,7 @@ export function createRace(bytes, solo = false) {
         order: standing.slice(),
         cars: cars.map((c) => ({
           state: c.state.slice(),
+          air: c.air.slice(),
           power: { ...c.power },
           lap: c.lap,
           lapStart: c.lapStart,
@@ -243,9 +293,13 @@ export function createRace(bytes, solo = false) {
     restore(snapshot) {
       ticks = snapshot.ticks
       standing = snapshot.order.slice()
-      snapshot.cars.forEach(({ state, power, lapTimes, ...fields }, i) => {
+      snapshot.cars.forEach(({ state, air, power, lapTimes, ...fields }, i) => {
         cars[i].state.set(state)
-        Object.assign(cars[i], fields, { power: { ...power }, lapTimes: lapTimes.slice() })
+        cars[i].air.set(air)
+        Object.assign(cars[i], fields, {
+          power: { ...power },
+          lapTimes: lapTimes.slice(),
+        })
       })
     },
     get ticks() {

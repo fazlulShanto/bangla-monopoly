@@ -109,3 +109,18 @@ test "AI and player superbikes share launch acceleration" {
     }
     assert human[3] == ai[3] && human[3] > car[3]
 }
+
+test "fast right lane launch clears the deck and settles wheels down" {
+    let s = Vec.filled<f64>(16, 0.0)
+    let air = Vec.filled<f64>(8, 0.0)
+    s[1] = 2.7
+    s[3] = 50.0
+    launch(s, mut air, 2.4, 0.24)
+    assert air[4] == 1.0
+    for _ in 0..108 { fly(mut s, mut air, 0.0, false) }
+    assert air[0] > 7.0 && air[0] < 7.3
+    for _ in 0..150 { fly(mut s, mut air, 0.0, false) }
+    assert air[0] == 0.0 && air[1] == 0.0 && air[3] == 0.0
+    assert air[5] > 90.0 && air[5] < 100.0
+    assert s[1] == 2.7
+}

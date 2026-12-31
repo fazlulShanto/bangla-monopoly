@@ -260,3 +260,60 @@ priv fn separate(mut a: [f64], mut b: [f64], gap: f64, wheel_length: f64, span: 
     a[14] = std.f64.max(a[14], closing)
     b[14] = std.f64.max(b[14], closing)
 }
+
+// Jump state: deck clearance, pitch, elapsed time, flight duration, roll,
+// horizontal distance, time left on landing feedback, nitro earned.
+priv const GRAVITY: f64 = 12.5
+
+@export("launch")
+pub fn launch(s: [f64], mut air: [f64], height: f64, slope: f64) {
+    if s.len() != 16 || air.len() != 8 { return }
+    let vy = std.f64.min(11.0, s[3] * slope)
+    air[0] = height
+    air[1] = std.f64.atan(slope)
+    air[2] = 0.0
+    air[3] = (vy + std.f64.sqrt(vy * vy + 2.0 * GRAVITY * height)) / GRAVITY
+    air[4] = if s[1] > 0.0 && s[3] >= 24.0 { 1.0 } else { 0.0 }
+    air[5] = 0.0
+    air[6] = 0.0
+    air[7] = 0.0
+}
+
+// All ramps leave a level straight. Integrate without tyre forces until
+// touchdown. A little lateral control lets drivers adjust their landing line.
+@export("fly")
+pub fn fly(mut s: [f64], mut air: [f64], steer: f64, nitro: bool) {
+    if s.len() != 16 || air.len() != 8 || air[3] <= 0.0 { return }
+    let remaining = air[3] - air[2]
+    let dt = std.f64.min(DT, remaining)
+    let vy = GRAVITY * remaining * 0.5 - air[0] / remaining
+    air[0] = std.f64.max(0.0, air[0] + dt * (vy - GRAVITY * dt * 0.5))
+    air[2] += dt
+    let phase = air[2] / air[3]
+    air[1] = 0.235 * (1.0 - phase * 1.8) * std.f64.min(1.0, (1.0 - phase) * 6.0)
+    let speed = s[3]
+    let across = speed * std.f64.sin(s[2]) + s[4] * std.f64.cos(s[2])
+    let drift = std.f64.clamp(across, -4.0, 4.0)
+    let aim = if steer == 0.0 { 0.0 } else { std.f64.clamp(2.7 * steer - s[1], -2.5, 2.5) }
+    s[1] = std.f64.clamp(s[1] + drift * DT, -7.08, 7.08)
+    s[2] *= 0.95
+    s[4] = drift + (aim - drift) * 4.0 * DT - speed * std.f64.sin(s[2])
+    s[5] *= 0.92
+    s[6] *= 0.92
+    s[7] *= 0.93
+    s[8] *= 0.93
+    s[9] = 0.0
+    s[13] = 0.0
+    s[14] = 0.0
+    s[0] += speed * DT
+    s[15] += speed * DT
+    air[5] += speed * dt
+    s[3] -= speed * 0.036 * DT
+    if nitro { apply_thrust(mut s, 0.42) }
+    if remaining <= DT {
+        air[0] = 0.0
+        air[1] = 0.0
+        air[3] = 0.0
+        air[6] = 1.25
+    }
+}

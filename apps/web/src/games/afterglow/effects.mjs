@@ -119,7 +119,9 @@ export function trackEffects(scene, cars) {
     const target = enabled && player.power.pulse ? targetAhead(cars, player) : null
     marker.visible = !!target
     if (target) {
-      marker.position.copy(road(target.state[0]).point(target.state[1], target.bike ? 1.86 : 1.98))
+      marker.position.copy(
+        road(target.state[0]).point(target.state[1], target.air[0] + (target.bike ? 1.86 : 1.98)),
+      )
       marker.quaternion.copy(camera.quaternion)
       marker.scale.setScalar(0.63 + 0.08 * Math.sin(now * 9))
     }
@@ -130,7 +132,7 @@ export function trackEffects(scene, cars) {
       beam.visible = !!power?.flash && power.flash > FLASH - 32
       if (arc.visible) {
         const axis = road(car.state[0])
-        arc.position.copy(axis.point(car.state[1], 0.45))
+        arc.position.copy(axis.point(car.state[1], car.air[0] + 0.45))
         arc.quaternion.setFromUnitVectors(vec(0, 0, 1), axis.up)
         const f = (STUN - power.stun) / STUN
         arc.scale.setScalar(1.2 + 6 * ((f * 3) % 1))
@@ -138,8 +140,8 @@ export function trackEffects(scene, cars) {
       }
       if (beam.visible) {
         const victim = cars[power.victim]
-        const a = road(car.state[0]).point(car.state[1], 1.12)
-        const b = road(victim.state[0]).point(victim.state[1], 0.94)
+        const a = road(car.state[0]).point(car.state[1], car.air[0] + 1.12)
+        const b = road(victim.state[0]).point(victim.state[1], victim.air[0] + 0.94)
         beam.position.copy(a).lerp(b, 0.5)
         beam.scale.y = a.distanceTo(b)
         beam.quaternion.setFromUnitVectors(vec(0, 1, 0), b.sub(a).normalize())

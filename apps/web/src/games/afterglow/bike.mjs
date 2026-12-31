@@ -441,7 +441,7 @@ export function superbike(color, detailed, number) {
     ctx.fillStyle = '#1ebcf244'
     ctx.fillRect(10, 64, w - 20, 64)
   })
-  mesh(
+  const contactShadow = mesh(
     root,
     new T.PlaneGeometry(1.26, 3.24),
     new T.MeshBasicMaterial({ map: shadow, transparent: true, depthWrite: false }),
@@ -452,7 +452,8 @@ export function superbike(color, detailed, number) {
     root,
     body,
     frame,
-    update(s, power) {
+    update(s, power, air) {
+      contactShadow.visible = !air[3]
       pose(s, power)
       frame.rotation.z = -Math.atan2(s[8], 11.8)
       lamp.color.set(0xff1027).multiplyScalar(4 + 13 * s[13])

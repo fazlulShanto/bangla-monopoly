@@ -100,7 +100,7 @@ for (const id of Object.keys(courses)) {
 }
 test('each circuit has its own route and a continuous join at the finish line', () => {
   const tracks = Object.keys(courses).map(circuit)
-  assert.equal(new Set(tracks.map((t) => t.length)).size, 3)
+  assert.equal(new Set(tracks.map((t) => t.length)).size, Object.keys(courses).length)
   for (const { road } of tracks) assert.ok(road(0.001).p.distanceTo(road(-0.001).p) < 0.004)
 })
 for (const { race, vehicle, id } of combinations) {

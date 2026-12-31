@@ -1,10 +1,12 @@
+import { jungle } from './jungle.mjs'
 import { foliageGeometry, needles } from './foliage.mjs'
 import * as T from 'three'
 import { vec, paint, light, mesh, box, line, grid, batch, label } from './mesh.mjs'
 import { road, sample, length } from '@deshi/game/afterglow/circuit.mjs'
 
 export function buildCoast(scene, maps, course) {
-  const snow = course === 'summit',
+  const forest = course === 'jungle',
+    snow = course === 'summit',
     city = course === 'harbor'
   let seed = 467
   const rand = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296
@@ -49,7 +51,7 @@ export function buildCoast(scene, maps, course) {
   strip(roadMat, -6.25, 6.25, 0, 0, 6)
   const dirt = paint(snow ? 0xffffff : 0x9a8880, 0.93, 0, { map: maps.rock })
   const curbs = label(32, 256, (c, w, h) => {
-    c.fillStyle = '#c13521'
+    c.fillStyle = forest ? '#008070' : '#c13521'
     c.fillRect(0, 0, w, h)
     c.fillStyle = '#e5dfcf'
     c.fillRect(0, 0, w, h / 2)
@@ -108,8 +110,12 @@ export function buildCoast(scene, maps, course) {
     side: T.DoubleSide,
   })
   const signPlane = new T.PlaneGeometry(1, 1)
-  const pineGeo = foliageGeometry()
-  const pineColors = [needles(22, 0x858a71), needles(107, 0xa2b899), needles(612, 0x748387)]
+  const pineGeo = !forest && foliageGeometry()
+  const pineColors = !forest && [
+    needles(22, 0x858a71),
+    needles(107, 0xa2b899),
+    needles(612, 0x748387),
+  ]
   const stone = new T.DodecahedronGeometry(0.55, 1)
   const verts = stone.attributes.position
   for (let i = 0; i < verts.count; i++) {
@@ -146,7 +152,8 @@ export function buildCoast(scene, maps, course) {
     }
   }
   for (const side of [-1, 1]) {
-    const band = (m, a, b, y = 0, h = y) => (side === 1 ? strip(m, a, b, y, h) : strip(m, -b, -a, h, y))
+    const band = (m, a, b, y = 0, h = y) =>
+      side === 1 ? strip(m, a, b, y, h) : strip(m, -b, -a, h, y)
     if (city) {
       band(neon[side === 1 ? 0 : 1], 7.97, 8.03, 0.73, 0.83)
       band(neon[side === 1 ? 1 : 0], 6.55, 6.67, 0.061)
@@ -160,42 +167,46 @@ export function buildCoast(scene, maps, course) {
     band(dark, 8.054, 8.054, 0.58, 0.62)
     band(short, 8.14, 8.65, -0.87, 0)
     // Rock shelves fall to the sea outside the loop, and rise into hills inland.
-    const ground = grid(
-      22,
-      total,
-      (u, f, i, j) => {
-        const t = Math.min(1, i / 18)
-        const d = f * length
-        const bridge = snow ? 0 : Math.min(1, Math.max(0, Math.min((d - 18) / 67, (360 - d) / 101)))
-        const h =
-          side > 0
-            ? Math.sin(d * 0.013) * 9 + 15 + 4 * Math.cos(d * 0.042)
-            : snow
-              ? 13 + 10 * Math.sin(d * 0.023)
-              : -29 + Math.sin(d * 0.017) * 7
-        const y =
-          t === 0
-            ? -0.18
-            : h * t +
-              ((rand() - 0.54) * 1.48 + Math.cos(d * 0.14 + t * 8) * 2.4) * Math.min(1, t * 4) -
-              bridge * (29 + 23 * t)
-        const shelf = Math.max(0, i - 18)
-        const x = 8.36 + t * 58 + shelf * (11 + 3 * Math.sin(34 * f) + rand() * 2)
-        const coast = side > 0 ? -shelf * 16 : -shelf * 11
-        return frames[j].point(side * x, y + coast).toArray()
-      },
-      (t, f) => [t * 5, (f * length) / 12],
-    )
-    const terrain = mesh(
-      scene,
-      ground,
-      paint(snow ? 0xe2f3ff : side > 0 ? 0x736856 : 0x888078, 0.94, 0, {
-        map: snow ? null : maps.rock,
-        side: T.DoubleSide,
-      }),
-    )
-    terrain.visible = !city
-    terrain.receiveShadow = true
+    if (!forest) {
+      const ground = grid(
+        22,
+        total,
+        (u, f, i, j) => {
+          const t = Math.min(1, i / 18)
+          const d = f * length
+          const bridge = snow
+            ? 0
+            : Math.min(1, Math.max(0, Math.min((d - 18) / 67, (360 - d) / 101)))
+          const h =
+            side > 0
+              ? Math.sin(d * 0.013) * 9 + 15 + 4 * Math.cos(d * 0.042)
+              : snow
+                ? 13 + 10 * Math.sin(d * 0.023)
+                : -29 + Math.sin(d * 0.017) * 7
+          const y =
+            t === 0
+              ? -0.18
+              : h * t +
+                ((rand() - 0.54) * 1.48 + Math.cos(d * 0.14 + t * 8) * 2.4) * Math.min(1, t * 4) -
+                bridge * (29 + 23 * t)
+          const shelf = Math.max(0, i - 18)
+          const x = 8.36 + t * 58 + shelf * (11 + 3 * Math.sin(34 * f) + rand() * 2)
+          const coast = side > 0 ? -shelf * 16 : -shelf * 11
+          return frames[j].point(side * x, y + coast).toArray()
+        },
+        (t, f) => [t * 5, (f * length) / 12],
+      )
+      const terrain = mesh(
+        scene,
+        ground,
+        paint(snow ? 0xe2f3ff : side > 0 ? 0x736856 : 0x888078, 0.94, 0, {
+          map: snow ? null : maps.rock,
+          side: T.DoubleSide,
+        }),
+      )
+      terrain.visible = !city
+      terrain.receiveShadow = true
+    }
     for (let i = 0; i < length; i += 3.75) {
       const f = road(i),
         q = rotation(f)
@@ -214,6 +225,7 @@ export function buildCoast(scene, maps, course) {
           )
         add(signPlane, sign, f.point(side * 8.36, 1.72), 1.75, 1.07, 1, turn, false)
       }
+      if (forest) continue
       if (city) {
         if (i % 30 === 0) {
           const led = neon[(i / 30) % 2]
@@ -271,7 +283,7 @@ export function buildCoast(scene, maps, course) {
   }
 
   // A steel suspension span forms the longest straight.
-  if (!city && !snow) {
+  if (!city && !snow && !forest) {
     const bridge = new T.Group()
     box(bridge, dark, 0, 17.14, -168, 17.33, 1.55, 306)
     for (const x of [-9.33, 9.33]) {
@@ -354,7 +366,7 @@ export function buildCoast(scene, maps, course) {
     emissiveMap: banner,
     emissiveIntensity: 0.38,
   })
-  for (const s of [0, length * 0.31, length * 0.67]) {
+  for (const s of forest ? [0] : [0, length * 0.31, length * 0.67]) {
     const f = road(s),
       q = rotation(f)
     for (const side of [-1, 1]) {
@@ -372,6 +384,8 @@ export function buildCoast(scene, maps, course) {
       inst.receiveShadow = true
       scene.add(inst)
     }
+
+  if (forest) return jungle(scene, maps, rand, rotation)
 
   // Distant ridges built at several depths for aerial perspective.
   for (let layer = 0; layer < (city ? 0 : 3); layer++) {

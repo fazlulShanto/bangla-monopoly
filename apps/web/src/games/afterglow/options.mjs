@@ -21,7 +21,10 @@ export function choices(course, vehicle, editable = true) {
     '<div class="race-selectors">' +
     field('Circuit', 'course', courses, course) +
     field('Vehicle', 'vehicle', vehicles, vehicle) +
-    '</div>'
+    '</div>' +
+    (course === 'jungle'
+      ? '<div class="race-stunts">3 jumps per lap · Roll on the right to earn nitro</div>'
+      : '')
   )
 }
 

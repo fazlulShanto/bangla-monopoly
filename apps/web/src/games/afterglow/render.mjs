@@ -14,6 +14,7 @@ import rock from './rock.jpg'
 
 const sunAngle = -0.238
 const sun = vec(Math.sin(sunAngle), 0.108, -Math.cos(sunAngle)).normalize()
+const highSun = vec(-0.64, 0.83, -0.46).normalize()
 function atmosphere(scene, skyBytes) {
   const { data, width, height, type } = new HDRLoader().parse(skyBytes)
   for (let i = 0; i < data.length; i++) if (data[i] > 0x4b00) data[i] = 0x4b00
@@ -60,6 +61,10 @@ function atmosphere(scene, skyBytes) {
           vec3 day=mix(vec3(.69,.89,1.2),vec3(.12,.36,.78),smoothstep(.0,.61,d.y));
           vec3 dusk=mix(vec3(.29,.032,.24),vec3(.014,.011,.07),smoothstep(.0,.24,d.y));
           color=climate<1.5?day*(.75+.54*min(lum,2.)):dusk*(.64+min(lum,.9));
+          if(climate>2.5) {
+            vec3 tropics=mix(vec3(.62,.97,1.12),vec3(.048,.35,.73),smoothstep(.0,.52,d.y));
+            color=tropics*(.92+.48*min(lum,1.8))+vec3(1.,.8,.5)*.065/(.035+r);
+          }
           color+=vec3(.58,.81,1.0)*(.008/(.019+r)+1.4*(1.-smoothstep(.019,.021,r)));
         }
         gl_FragColor=vec4(min(vec3(13.),color),1.);
@@ -92,7 +97,10 @@ function atmosphere(scene, skyBytes) {
         vec3 c=mix(vec3(.013,.059,.084),vec3(.225,.153,.135),pow(1.-v.y,5.));
         c=c*(.6+.59*f)+vec3(5.,2.1,.5)*glitter;
         vec3 horizon=vec3(.68,.32,.2);
-        if(climate>1.5) {
+        if(climate>2.5){
+          c=mix(vec3(.015,.22,.24),vec3(.12,.7,.59),f*.56)+glitter;
+          horizon=vec3(.46,.77,.77);
+        } else if(climate>1.5) {
           float stripe=pow(abs(sin(61.*atan(v.x,v.z)+.28*f)),18.);
           vec3 neon=mix(vec3(.01,.54,1.),vec3(.91,.01,.42),.5+.5*sin(13.*atan(v.x,v.z)));
           c=vec3(.012,.014,.064)*(.7+f)+neon*stripe*max(0.,f-.62)*.36+vec3(.37,.56,1.)*glitter;
@@ -181,6 +189,7 @@ export async function renderRace(canvas, cars) {
   const ambient = new T.HemisphereLight(0xa9cbff, 0x975037, 0.63)
   scene.add(ambient)
   let models = [],
+    animateTerrain,
     currentCourse,
     currentVehicle,
     detailSeat
@@ -188,7 +197,11 @@ export async function renderRace(canvas, cars) {
     if (currentCourse !== course) {
       disposeScene(terrain, [asphaltTex, normalTex, rockTex])
       terrain.clear()
-      buildCoast(terrain, { asphalt: asphaltTex, normal: normalTex, rock: rockTex }, course)
+      animateTerrain = buildCoast(
+        terrain,
+        { asphalt: asphaltTex, normal: normalTex, rock: rockTex },
+        course,
+      )
       const alpine = course === 'summit',
         city = course === 'harbor'
       sky.uniforms.climate.value = alpine ? 1 : city ? 2 : 0
@@ -200,6 +213,19 @@ export async function renderRace(canvas, cars) {
       ambient.color.setHex(city ? 0x7ac7ff : 0xa9cbff)
       ambient.groundColor.setHex(city ? 0x9f3984 : alpine ? 0x9baecb : 0x975037)
       ambient.intensity = city ? 0.68 : alpine ? 1.23 : 0.63
+      const forest = course === 'jungle'
+      sky.uniforms.sun.value = water.uniforms.sun.value = forest ? highSun : sun
+      if (forest) {
+        sky.uniforms.climate.value = 3
+        scene.fog.color.setHex(0xb1dfdd)
+        scene.fog.density = 0.0051
+        scene.environmentIntensity = 0.53
+        key.color.setHex(0xffebba)
+        key.intensity = 2.65
+        ambient.color.setHex(0xc7efff)
+        ambient.groundColor.setHex(0x72955b)
+        ambient.intensity = 1.25
+      }
       currentCourse = course
     }
     if (currentVehicle !== vehicleId || (vehicleId === 'bike' && localSeat !== detailSeat)) {
@@ -250,7 +276,13 @@ export async function renderRace(canvas, cars) {
   function draw(mode, now, dt, seat = 0) {
     const s = cars[seat].state
     const f = road(s[0])
-    const position = f.point(s[1], 0.038)
+    const air = cars[seat].air
+    const lift = air[0]
+    const flight = air[3] ? Math.sin((Math.PI * air[2]) / air[3]) : 0
+    const landing = Math.max(0, (air[6] - 0.91) / 0.34)
+    const impact = landing * Math.sin(landing * Math.PI * 2)
+    const position = f.point(s[1], 0.038 + lift)
+    animateTerrain?.(s[0], now)
     const forward = f.forward.clone().applyAxisAngle(f.up, -s[2])
     for (const [index, m] of models.entries()) {
       // Put the high-detail mesh on the local car while keeping the canonical grid order.
@@ -264,13 +296,23 @@ export async function renderRace(canvas, cars) {
       const distance = wrap(state[0] - s[0] + length / 2) - length / 2
       m.root.visible = distance > -40 && distance < 450 && !(mode === 'hood' && i === seat)
       if (!m.root.visible) continue
-      const axis = road(state[0])
-      m.root.position.copy(axis.point(state[1], 0.038))
+      const axis = i === seat ? f : road(state[0])
+      const jump = cars[i].air
+      m.root.position.copy(axis.point(state[1], 0.038 + jump[0]))
       m.root.quaternion.setFromRotationMatrix(
         new T.Matrix4().makeBasis(axis.right, axis.up, axis.forward.clone().negate()),
       )
       m.root.rotateY(-state[2])
-      m.update(state, cars[i].power)
+      m.root.rotateX(jump[1])
+      if (jump[3] && jump[4]) {
+        // Rotate around the centre of mass, with the wheels level at both ends.
+        const phase = T.MathUtils.smoothstep(jump[2] / jump[3], 0.04, 0.94)
+        const pivot = cars[i].bike ? 0.87 : 0.67
+        m.root.translateY(pivot)
+        m.root.rotateZ(-phase * Math.PI * 2)
+        m.root.translateY(-pivot)
+      }
+      m.update(state, cars[i].power, jump)
       m.effects(cars[i].power, now)
     }
     const around = mode === 'intro' || mode === 'finish'
@@ -316,7 +358,12 @@ export async function renderRace(canvas, cars) {
         .copy(position)
         .addScaledVector(forward, 0.61)
         .addScaledVector(up, bike ? 1.52 : 1.17)
-      camera.lookAt(camera.position.clone().addScaledVector(forward, 20).addScaledVector(up, -1.8))
+      camera.lookAt(
+        camera.position
+          .clone()
+          .addScaledVector(forward, 20)
+          .addScaledVector(up, -1.8 + air[1] * 10 - flight * 2),
+      )
       camera.fov = 71 + speed * 9
     } else {
       const far = mode === 'far'
@@ -324,15 +371,27 @@ export async function renderRace(canvas, cars) {
         .copy(position)
         .addScaledVector(cameraDirection, far ? -9 : (bike ? -5.13 : -6.08) - speed * 0.52)
         .addScaledVector(up, far ? 4.61 : (bike ? 1.83 : 2.21) + speed * 0.24)
-      const aim = road(s[0] + 13).point(s[1], 0.88)
+        .addScaledVector(cameraDirection, -1.7 * flight)
+        .addScaledVector(up, impact * 0.25 + flight * 0.55)
+      const aim = road(s[0] + 13).point(s[1], 0.88 + lift * 0.55 + air[1] * 5)
       const target = position.clone().addScaledVector(forward, 13).lerp(aim, 0.52)
       if (vertical) target.lerp(position.clone().addScaledVector(cameraDirection, 13), 0.48)
-      camera.lookAt(target.addScaledVector(up, far ? -4.9 : -1.07))
+      target.addScaledVector(up, far ? -4.9 : -1.07)
+      if (air[3] && air[4] && !far && !bike) {
+        // Arc around the rolling coupe without rotating the horizon.
+        const arc = flight ** 3
+        camera.position
+          .addScaledVector(up, 3.96 * arc)
+          .addScaledVector(cameraDirection, 2.54 * arc)
+          .addScaledVector(f.right, -1.9 * Math.sin((2 * Math.PI * air[2]) / air[3]) * flight)
+        target.lerp(position.clone().addScaledVector(up, 1.58), arc)
+      }
+      camera.lookAt(target)
       camera.rotateZ(-s[8] * 0.0018)
       camera.fov = (far ? 53 : 56) + speed * 10 + (vertical ? 13 : 0)
     }
     rush = around ? 0 : rush + ((cars[seat].power.burn ? 1 : 0) - rush) * (1 - Math.exp(-dt * 8))
-    camera.fov += rush * 10
+    camera.fov += rush * 10 + flight * 7 + landing * 3
     camera.updateProjectionMatrix()
     effects(cars[seat], now, !around, camera)
     fill.visible = bike
@@ -346,9 +405,9 @@ export async function renderRace(canvas, cars) {
     }
     const focus = position.clone().addScaledVector(f.forward, 19)
     key.target.position.copy(focus)
-    key.position.copy(focus).addScaledVector(sun, 136)
+    key.position.copy(focus).addScaledVector(sky.uniforms.sun.value, 136)
     water.uniforms.t.value = now
-    trail(models[bike ? seat : 0].root, s, dt)
+    trail(models[bike ? seat : 0].root, s, dt, air)
     fx.draw(scene, camera, s)
   }
   return {

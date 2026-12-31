@@ -35,6 +35,7 @@ export function spray(scene) {
   particles.frustumCulled = false
   scene.add(particles)
   let next = 0,
+    inAir = false,
     impact = 0,
     interval = 0
   const pool = Array.from({ length: count }, () => ({ p: vec(), v: vec(), life: 0 }))
@@ -53,11 +54,15 @@ export function spray(scene) {
       .applyQuaternion(model.quaternion)
     obj.life = obj.duration = (spark ? 0.24 : 0.62) * (0.62 + Math.random() * 0.7)
   }
-  return (model, s, dt) => {
+  return (model, s, dt, air) => {
+    if (inAir && air[6] > 1 && s[3] > 18) {
+      for (let i = 0; i < 22; i++) spawn(model, i % 2 ? -0.8 : 0.8, 0.09, 1.48, i % 3 ? 0 : 2)
+    }
+    inAir = !!air[3]
     interval += dt
     if (dt === 0) for (const obj of pool) obj.life = 0
     const dirt = Math.abs(s[1]) > 5.79
-    if (interval > 0.024 && s[3] > 6 && (s[9] > 0.14 || dirt)) {
+    if (!inAir && interval > 0.024 && s[3] > 6 && (s[9] > 0.14 || dirt)) {
       for (const side of [-1, 1])
         if (!dirt || side * s[1] > 0) spawn(model, side * 0.85, 0.16, 1.68, dirt ? 1 : 0)
       interval = 0

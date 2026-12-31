@@ -49,10 +49,10 @@ const games = [{
   href: '/games/afterglow',
   art: <img src={afterglowCover} alt="" />,
   isNew: true,
-  edition: '3 circuits',
+  edition: '4 circuits',
   players: '1–6 players',
   genre: '3D racing',
-  description: 'Race GT coupes or superbikes. Grab nitro bottles and knock out rivals on the way to the finish.',
+  description: 'Race GT coupes or superbikes. Land a barrel roll at Jungle Falls to earn nitro.',
 }];
 
 export default function GameCatalog() {

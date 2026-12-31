@@ -146,7 +146,12 @@ blood build skybreak --dev --target wasm32-unknown-unknown --emit cdylib -o ../s
 ## Afterglow
 
 Open [Afterglow](http://localhost:5173/games/afterglow) in a browser with WebGL 2 and WebAssembly.
-Choose **Cape Sol Circuit**, **Summit Pass**, or **Neon Harbor**. Pick a **GT coupe** or a **Superbike**.
+Choose **Cape Sol Circuit**, **Summit Pass**, **Neon Harbor**, or **Jungle Falls**. Pick a **GT coupe** or a **Superbike**.
+Jungle Falls has three ramps per lap. Take the teal lane for a straight jump.
+Take the orange lane at 87 km/h or faster to barrel roll. A completed roll refills one empty nitro slot.
+Steer in the air to adjust your landing. The display shows your airtime and distance.
+The music note button or **N** toggles quiet background music on every circuit. The game remembers your choice.
+Use the speaker button or **M** to mute all race audio. Engine sounds, birds, surf and the original instrumental loop were generated with Sound.
 Choose **Start race** for two laps against five AI drivers. **Watch AI** lets the car drive itself.
 **Driving assist** starts on. Hold **W** or **Gas** through bends. Tap **A** or **D** once to select the left or right pickup lane.
 The arrow keys and touch arrows work the same way. Tap the opposite direction to switch back.

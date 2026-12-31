@@ -3,9 +3,45 @@ import { CatmullRomCurve3, Vector3 } from 'three'
 export const laps = 2
 export const step = 1 / 120
 
-export const courses = { coast: 'Cape Sol Circuit', summit: 'Summit Pass', harbor: 'Neon Harbor' }
+export const courses = {
+  coast: 'Cape Sol Circuit',
+  summit: 'Summit Pass',
+  harbor: 'Neon Harbor',
+  jungle: 'Jungle Falls',
+}
+// The deck and wheel path use the same quadratic rise, measured from the ramp foot.
+export const rampRun = 20
+export const rampRise = 2.4
+export const deckHeight = (t) => rampRise * t * t
 export const vehicles = { gt: 'GT coupe', bike: 'Superbike' }
 const routes = {
+  jungle: [
+    [0, 18, 0],
+    [0, 18, -140],
+    [0, 18, -315],
+    [0, 18, -415],
+    [30, 22, -500],
+    [130, 32, -550],
+    [242, 45, -516],
+    [345, 52, -437],
+    [450, 52, -437],
+    [620, 52, -437],
+    [800, 52, -437],
+    [893, 51, -410],
+    [963, 42, -295],
+    [946, 33, -168],
+    [834, 30, -92],
+    [777, 26, 20],
+    [811, 22, 139],
+    [763, 20, 250],
+    [645, 20, 295],
+    [522, 20, 295],
+    [355, 20, 295],
+    [202, 20, 295],
+    [65, 18, 253],
+    [0, 18, 158],
+    [0, 18, 80],
+  ],
   coast: [
     [0, 18, 0],
     [0, 18, -140],
@@ -148,7 +184,8 @@ function buildCircuit(id) {
   // Keep the uncapped speed for nitro so assist can brake before a fast entry.
   for (const p of samples) p.limit = Math.min(p.approach, 64)
 
-  return { length, wrap, sample, road }
+  const ramps = id === 'jungle' ? [158, 1030, 2498] : []
+  return { length, wrap, sample, road, ramps }
 }
 const cache = new Map()
 export function circuit(id = 'coast') {
@@ -157,7 +194,7 @@ export function circuit(id = 'coast') {
   return cache.get(id)
 }
 // The renderer has one active course per tab. Simulations always use their own sampler.
-export let { length, wrap, sample, road } = circuit()
+export let { length, wrap, sample, road, ramps } = circuit()
 export function showCircuit(id) {
-  ;({ length, wrap, sample, road } = circuit(id))
+  ;({ length, wrap, sample, road, ramps } = circuit(id))
 }

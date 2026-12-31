@@ -61,7 +61,7 @@ export function collect(car, length) {
   const at = gateLocation(p.next, length)
   if (car.finish || car.state[0] + (car.bike ? 1.315 : 2.2) < at) return
   p.next++
-  if (p.stun) return
+  if (p.stun || car.air[3]) return
   for (const slot of gate.slots) {
     if (Math.abs(car.state[1] - slot.x) > 1.78) continue
     const key = slot.kind === NITRO ? 'nitro' : 'pulse'
@@ -76,11 +76,11 @@ export function collect(car, length) {
 }
 
 export function targetAhead(cars, source) {
-  if (source.finish || source.power.stun || source.power.flash) return null
+  if (source.finish || source.air[3] || source.power.stun || source.power.flash) return null
   let target = null,
     nearest = Infinity
   for (const car of cars) {
-    if (car === source || car.finish || car.power.stun || car.power.shield) continue
+    if (car === source || car.air[3] || car.finish || car.power.stun || car.power.shield) continue
     const distance = car.state[0] - source.state[0]
     if (distance > 0 && distance <= RANGE && distance < nearest) {
       nearest = distance

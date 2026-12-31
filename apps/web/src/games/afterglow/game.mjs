@@ -1,7 +1,7 @@
 import { createRace } from '@deshi/game/afterglow/simulation.mjs'
 import { NITRO, PULSE } from '@deshi/game/afterglow/powers.mjs'
 import { choices, inventory, powerHud } from './options.mjs'
-import { sample, length, step, courses, vehicles, showCircuit } from '@deshi/game/afterglow/circuit.mjs'
+import { sample, length, step, ramps, courses, vehicles, showCircuit } from '@deshi/game/afterglow/circuit.mjs'
 import { renderRace } from './render.mjs'
 import { motor } from './audio.mjs'
 import { timeline } from './timeline.mjs'
@@ -22,6 +22,10 @@ const stopwatch = (seconds) => {
   )
 }
 const symbols = {
+  music:
+    '<path d="M9 17V6l11-3v12M9 10l11-3"/><ellipse cx="6" cy="17" rx="3" ry="2.5"/><ellipse cx="17" cy="15" rx="3" ry="2.5"/>',
+  quiet:
+    '<path d="M9 17v-5m0-6 11-3v10M13 9l7-2M3 3l18 18"/><ellipse cx="6" cy="17" rx="3" ry="2.5"/><path d="M17 17a3 2.5 0 0 1-3-2"/>',
   camera: '<path d="M3 7h4l2-3h6l2 3h4v13H3Z"/><circle cx="12" cy="13" r="4"/>',
   pause: '<path stroke-width="4" d="M8 5v14M16 5v14"/>',
   flag: '<path d="M5 21V4c6-5 9 5 15 0v11c-6 5-9-5-15 0"/>',
@@ -71,6 +75,18 @@ function mapMarkup(cars, seat) {
     '" stroke="#060b15aa" stroke-width="46" fill="none"/><path d="' +
     d +
     '" stroke="#fff" stroke-width="19" fill="none"/><path d="M-42 0h84" stroke="#ffbb45" stroke-width="15"/>' +
+    ramps
+      .map((d) => {
+        const { x, z } = sample(d).p
+        return (
+          '<path transform="translate(' +
+          x +
+          ' ' +
+          z +
+          ')" d="M0 -38L38 0 0 38 -38 0Z" stroke="#092528" stroke-width="8" fill="#41ffd9"/>'
+        )
+      })
+      .join('') +
     cars
       .map(
         (car, i) =>
@@ -124,6 +140,7 @@ export async function launchRace(app, exit, sound) {
     acc = 0,
     count = 0,
     cam = 0
+  let music = localStorage.getItem('afterglow.music') !== 'off'
   let timing = false,
     frames = 0,
     span = 0,
@@ -158,19 +175,32 @@ export async function launchRace(app, exit, sound) {
   function setPhase(next) {
     phase = next
     root.dataset.mode = phase
-    engine?.sound(sound && (phase === 'running' || phase === 'count'))
+    syncAudio()
+  }
+  function syncAudio() {
+    const racing = phase === 'running' || phase === 'count'
+    engine?.sound(sound && racing && !document.hidden, music, course)
+  }
+  function musicButton() {
+    return button(
+      'music',
+      symbol(music ? 'music' : 'quiet'),
+      'race-tool',
+      music ? 'Turn music off (N)' : 'Turn music on (N)',
+    )
   }
   function audioButton() {
     return button(
       'audio',
       symbol(sound ? 'volume' : 'mute'),
       'race-tool',
-      sound ? 'Mute engine' : 'Enable engine sound',
+      sound ? 'Mute all sound (M)' : 'Enable sound (M)',
     )
   }
   const tools = () =>
     '<div class="race-tools">' +
     button('stats', symbol('gauge'), 'race-tool', 'Performance (T)') +
+    musicButton() +
     audioButton() +
     '</div>'
   function assistButton() {
@@ -255,6 +285,7 @@ export async function launchRace(app, exit, sound) {
       '<div class="lap">Lap <strong id="lap"></strong> / 2<div id="clock"></div></div>' +
       '<div class="race-tools">' +
       button('stats', symbol('gauge'), 'race-tool', 'Performance (T)') +
+      musicButton() +
       audioButton() +
       button('cam', symbol('camera'), 'race-tool', 'Camera (C)') +
       button('pause', symbol('pause'), 'race-tool', online.room ? 'Race menu (Esc)' : 'Pause (Esc)') +
@@ -265,6 +296,7 @@ export async function launchRace(app, exit, sound) {
         : '') +
       '<div class="dash"><div><strong id="kmh">0</strong><span>KM/H</span><b id="gear">1</b></div><div class="tach"><div></div></div></div>' +
       '<div class="race-count"></div><div class="race-note" role="status"></div>' +
+      (ramps.length ? '<div class="race-air" hidden><b></b><span></span></div>' : '') +
       inventory +
       (automatic
         ? '<div class="watching">AI driver</div>'
@@ -298,6 +330,27 @@ export async function launchRace(app, exit, sound) {
       if (names !== lastRanking) $('.online-standing').innerHTML = lastRanking = names
     }
     powerHud($, player, race.cars)
+    if (ramps.length) {
+      const air = player.air
+      const display = $('.race-air')
+      const approach = ramps.some((lip) => {
+        const gap = lip - (s[0] % length)
+        return gap > 0 && gap < Math.max(46, s[3] * 2.2)
+      })
+      display.hidden = !air[3] && !air[6] && !approach
+      if (!display.hidden) {
+        const jumping = air[3] || air[6]
+        display.classList.toggle('roll', jumping ? !!air[4] : s[1] > 0)
+        display.firstChild.textContent = jumping
+          ? air[4]
+            ? 'Barrel roll'
+            : 'Air time'
+          : 'Jump  /  Roll →'
+        display.lastChild.textContent = jumping
+          ? air[2].toFixed(2) + ' s  ·  ' + Math.round(air[5]) + ' m' + (air[7] ? '  +1 Nitro' : '')
+          : 'Right lane · 87+ km/h'
+      }
+    }
     const note = $('.race-note')
     if (phase === 'count' && assist && !automatic) {
       note.textContent = matchMedia('(pointer: coarse)').matches
@@ -419,11 +472,17 @@ export async function launchRace(app, exit, sound) {
       localStorage.setItem('afterglow.assist', assist ? 'on' : 'off')
       $('.race-assist').outerHTML = assistButton()
     }
+    if (key === 'music') {
+      music = !music
+      localStorage.setItem('afterglow.music', music ? 'on' : 'off')
+      syncAudio()
+      $('[data-race=music]').outerHTML = musicButton()
+    }
     if (key === 'audio') {
       sound = !sound
       localStorage.setItem('afterglow.sound',sound?'on':'off')
       if (window.AudioContext && !engine && sound) engine = motor()
-      engine?.sound(sound && (phase === 'running' || phase === 'count'))
+      syncAudio()
       $('[data-race=audio]').outerHTML = audioButton()
     }
     if (key === 'stats') {
@@ -538,6 +597,7 @@ export async function launchRace(app, exit, sound) {
       KeyT: 'stats',
       KeyR: 'recover',
       KeyM: 'audio',
+      KeyN: 'music',
       KeyC: 'cam',
     }[e.code]
     if (op) action(op)
@@ -548,6 +608,7 @@ export async function launchRace(app, exit, sound) {
     if (!online.link) pause()
   })
   listen(document, 'visibilitychange', () => {
+    syncAudio()
     if (!document.hidden) return
     if (!online.link) pause()
     else if (phase === 'running' || phase === 'count') {
@@ -614,7 +675,7 @@ export async function launchRace(app, exit, sound) {
       }
       if (online.link ? online.link.finished() : player.finish) finish()
     }
-    engine?.update(s, automatic ? 0.68 : throttle, player.power, vehicle === 'bike')
+    engine?.update(s, automatic ? 0.68 : throttle, player.power, vehicle === 'bike', player.air)
     if (phase !== 'pause') {
       view.draw(
         phase === 'finish'

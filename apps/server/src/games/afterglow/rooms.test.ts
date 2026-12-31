@@ -51,6 +51,8 @@ test('private race channels, invitations, driver inputs and host transfer throug
     expect((await send(guest, setup)).status).toBe(400);
     expect((await send(host, { ...setup, course: 'unknown' })).status).toBe(400);
     expect((await send(host, { ...setup, vehicle: 'unknown' })).status).toBe(400);
+    await ok(host, { ...setup, course: 'jungle' });
+    expect((await ok(guest, { ...start, op: 'sync' })).course).toBe('jungle');
     await ok(host, setup);
     const synced = await ok(guest, { ...start, op: 'sync' });
     expect(synced.course).toBe('harbor');

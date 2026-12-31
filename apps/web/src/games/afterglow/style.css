@@ -1124,3 +1124,60 @@
     bottom: calc(5% + 110px);
   }
 }
+.race-stunts {
+  color: #8fffe1;
+  font-size: clamp(12px, 1.3vw, 16px);
+  font-weight: 700;
+  margin-top: 10px;
+}
+.race-air {
+  position: absolute;
+  pointer-events: none;
+  left: 50%;
+  top: 18%;
+  transform: translateX(-50%) skew(-9deg);
+  text-transform: uppercase;
+  color: #62ffdd;
+  padding: 5px 22px 7px;
+  text-align: center;
+  background: linear-gradient(100deg, #051b26bf, #051121ec);
+  border-left: 4px solid currentColor;
+  border-right: 4px solid currentColor;
+  box-shadow: 0 4px 15px #00172242;
+  white-space: nowrap;
+  font: 800 clamp(18px, 3.3vh, 32px)/1.1 Barlow, sans-serif;
+  letter-spacing: 0.035em;
+}
+.race-air.roll {
+  color: #ffb250;
+}
+.race-air span {
+  display: block;
+  font-size: 0.64em;
+  margin-top: 3px;
+  font-variant-numeric: tabular-nums;
+  color: white;
+}
+@media (max-width: 740px) {
+  .race-air {
+    top: 25%;
+    padding: 3px 10px;
+  }
+}
+@media (max-height: 480px) {
+  .race-air {
+    top: 13%;
+  }
+}
+.race-overlay:has(.race-air:not([hidden])) .watching {
+  display: none;
+}
+@media (max-width: 415px) {
+  .race .race-tools {
+    gap: 4px;
+  }
+  .race .race-tool {
+    width: 33px;
+    min-height: 36px;
+  }
+}

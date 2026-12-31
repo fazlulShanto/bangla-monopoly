@@ -99,9 +99,11 @@ function bodywork(g, body, glass, carbon, detailed) {
     })
     for (const z of hubs) {
       const rear = z > 0
-      mesh(g, new T.CylinderGeometry(0.379, 0.379, 0.3, 40), carbon, side * 0.8, 0.382, z).rotateZ(
-        pi / 2,
-      )
+      surface(g, carbon, 1, 18, (u, t) => [
+        side * (0.636 + 0.347 * u),
+        0.352 + 0.38 * Math.sin(t * pi),
+        z + 0.38 * Math.cos(t * pi),
+      ])
       line(
         g,
         carbon,
@@ -150,7 +152,6 @@ function bodywork(g, body, glass, carbon, detailed) {
     box(g, glass, side * 1.065, 0.924, -0.514, 0.16, 0.068, 0.016, 0.008)
     box(g, carbon, side * 0.974, 0.736, 0.618, 0.018, 0.034, 0.166, 0.012)
   }
-  box(g, carbon, 0, 0.185, 0, 1.65, 0.108, 4.28, 0.05)
   // Compound-curved glasshouse with a fastback and a floating roof.
   const roof = [
     [-1.015, 0.71, 0.8, 0.759],
@@ -211,6 +212,128 @@ function bodywork(g, body, glass, carbon, detailed) {
       )
     }
   }
+}
+
+// The floor steps up between the axles, leaving space for the driveline
+// and two exhaust runs. Keep the wheel wells open underneath the tyres.
+function underbody(g, body, carbon, dark, detailed) {
+  box(g, dark, 0, 0.362, 0, 1.37, 0.119, 4.22)
+  box(g, carbon, 0, 0.264, -1.91, 1.78, 0.144, 0.44)
+  box(g, carbon, 0, 0.246, 1.994, 1.82, 0.128, 0.42)
+  for (const side of [-1, 1]) {
+    box(g, carbon, side * 0.632, 0.253, 0.04, 0.59, 0.131, 1.89)
+    box(g, body, side * 0.819, 0.175, 0.04, 0.099, 0.084, 1.88)
+    box(g, carbon, side * 0.553, 0.251, 0.04, 0.109, 0.118, 3.64)
+    for (let i = 0; i < 3; i++)
+      box(g, carbon, side * (0.078 + i * 0.139), 0.155, 1.998, 0.025, 0.11, 0.65).rotateX(-0.09)
+  }
+
+  // Merge by finish once at load time. Draw this assembly only in the air.
+  const parts = new T.Group()
+  const alloy = paint(0xbac2ca, 0.37, 0.52)
+  const steel = paint(0x515c6c, 0.51, 0.4)
+  const bronze = paint(0xd89453, 0.31, 0.59)
+  const pipe = (m, x, y, z, radius, length) =>
+    mesh(
+      parts,
+      new T.CylinderGeometry(radius, radius, length, detailed ? 12 : 7),
+      m,
+      x,
+      y,
+      z,
+    ).rotateX(pi / 2)
+  // Sump, prop shaft, rear differential and finned housing.
+  box(parts, steel, 0, 0.235, -1.31, 0.56, 0.19, 0.58, 0.056)
+  box(parts, alloy, 0, 0.158, -1.31, 0.39, 0.055, 0.44, 0.024)
+  pipe(steel, 0, 0.23, 0, 0.068, 2.29)
+  box(parts, steel, 0, 0.226, 1.35, 0.45, 0.242, 0.52, 0.069)
+  for (let j = -3; j <= 3; j++) box(parts, alloy, j * 0.05, 0.106, 1.36, 0.021, 0.032, 0.365)
+  for (const z of hubs) {
+    mesh(parts, new T.CylinderGeometry(0.046, 0.046, 1.58, 8), steel, 0, 0.316, z).rotateZ(pi / 2)
+    for (const side of [-1, 1]) {
+      // Lower wishbones meet the inner hub, clear of the rotating tread.
+      for (const dir of [-1, 1])
+        line(
+          parts,
+          alloy,
+          [
+            [side * 0.35, 0.169, z + dir * 0.31],
+            [side * 0.74, 0.227, z],
+          ],
+          0.035,
+          2,
+        )
+      if (detailed) {
+        mesh(
+          parts,
+          new T.CylinderGeometry(0.149, 0.149, 0.09, 14),
+          steel,
+          side * 0.697,
+          0.352,
+          z,
+        ).rotateZ(pi / 2)
+        box(parts, body, side * 0.641, 0.327, z + 0.096, 0.046, 0.156, 0.069)
+      }
+    }
+  }
+  for (const side of [-1, 1]) {
+    // Each pipe passes through a resonator, bends around the differential
+    // and feeds the pair of existing tailpipes at this side of the bumper.
+    const x = side * 0.193
+    line(
+      parts,
+      bronze,
+      [
+        [side * 0.398, 0.263, -1.56],
+        [side * 0.355, 0.182, -1.02],
+        [x, 0.166, -0.68],
+        [x, 0.166, 0.72],
+        [side * 0.297, 0.173, 1.21],
+        [side * 0.335, 0.176, 1.53],
+        [side * 0.659, 0.267, 1.917],
+      ],
+      0.05,
+      detailed ? 32 : 14,
+    )
+    pipe(alloy, x, 0.176, -0.42, 0.082, 0.426)
+    for (const dx of [0.581, 0.753])
+      line(
+        parts,
+        alloy,
+        [
+          [side * 0.659, 0.267, 1.917],
+          [side * dx, 0.313, 2.212],
+        ],
+        0.059,
+        2,
+      )
+    box(parts, steel, side * 0.55, 0.18, 0.032, 0.382, 0.039, 1.642)
+    for (const dir of [-1, 1]) {
+      box(parts, alloy, side * 0.545, 0.139, dir * 0.422, 0.054, 0.045, 0.861).rotateY(
+        dir * side * 0.412,
+      )
+      if (!detailed) continue
+      for (let i = 0; i < 4; i++)
+        box(parts, carbon, side * 0.548, 0.147, dir * (0.14 + 0.129 * i), 0.251, 0.021, 0.052)
+      for (const z of [0.06, 0.77]) {
+        mesh(
+          parts,
+          new T.CylinderGeometry(0.024, 0.024, 0.028, 6),
+          alloy,
+          side * 0.8,
+          0.132,
+          z * dir,
+        )
+      }
+    }
+    if (detailed) {
+      for (const z of [-0.615, -0.228, 0.125, 0.653])
+        pipe(steel, x, 0.176, z, z < 0 ? 0.089 : 0.062, 0.034)
+      for (let j = 0; j < 5; j++)
+        box(parts, steel, side * (0.12 + j * 0.134), 0.175, -1.928, 0.058, 0.037, 0.277)
+    }
+  }
+  return batch(parts, false)
 }
 
 export function vehicle(color, detailed) {
@@ -316,7 +439,9 @@ export function vehicle(color, detailed) {
     )
     for (let i = -8; i <= 8; i++) box(shell, carbon, i * 0.053, 0.311, -2.285, 0.012, 0.136, 0.012)
   }
+  const runningGear = underbody(shell, body, carbon, voidMat, detailed)
   root.add(batch(shell))
+  shell.add(runningGear)
   const wheels = []
   for (const side of [-1, 1]) {
     const w = wheel(side, detailed)
@@ -332,7 +457,7 @@ export function vehicle(color, detailed) {
     c.fillStyle = '#000e'
     c.fillRect(12, 14, w - 24, h - 28)
   })
-  mesh(
+  const contactShadow = mesh(
     root,
     new T.PlaneGeometry(2.61, 5.59),
     new T.MeshBasicMaterial({ map: shade, transparent: true, depthWrite: false }),
@@ -343,7 +468,10 @@ export function vehicle(color, detailed) {
   return {
     root,
     body,
-    update(s) {
+    update(s, power, air) {
+      contactShadow.visible = !air[3]
+      runningGear.visible = !!air[3]
+      shell.position.y = -0.093 * Math.max(0, (air[6] - 1.08) / 0.17)
       shell.rotation.x = s[7] * 0.0032
       shell.rotation.z = s[8] * 0.0041
       red.color.set(0xff2208).multiplyScalar(3.5 + s[13] * 12)
