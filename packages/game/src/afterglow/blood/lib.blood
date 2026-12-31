@@ -31,7 +31,7 @@ priv fn ratio(gear: f64) -> f64 {
 pub fn drive(mut s: [f64], throttle: f64, brake: f64, steer: f64, hand: f64, curve: f64, grade: f64, bank: f64) {
     if s.len() != 16 { return }
     let angle = steer * 0.53 / (1.0 + 0.0075 * s[3] * s[3])
-    advance(mut s, throttle, brake, angle, 7.5, hand, curve, grade, bank)
+    advance(mut s, throttle, brake, angle, 7.5, hand, curve, grade, bank, false)
 }
 
 // AI riders share the launch and corner-exit acceleration of human riders.
@@ -40,7 +40,7 @@ pub fn bike_drive(mut s: [f64], throttle: f64, brake: f64, steer: f64, hand: f64
     if s.len() != 16 { return }
     let speed = s[3]
     let angle = steer * 0.53 / (1.0 + 0.0075 * speed * speed)
-    advance(mut s, throttle, brake, angle, 12.0, hand, curve, grade, bank)
+    advance(mut s, throttle, brake, angle, 12.0, hand, curve, grade, bank, false)
     if brake == 0.0 && hand == 0.0 {
         s[3] += bike_pull(speed, throttle)
     }
@@ -50,8 +50,29 @@ priv fn bike_pull(speed: f64, gas: f64) -> f64 {
     2.25 * gas * std.f64.clamp(1.0 - speed / 58.0, 0.0, 1.0) * DT
 }
 
-// Keyboard and touch use identical recorded inputs. The rack responds quickly to
-// a press. Heading correction takes over on release so it cannot fight the driver.
+// The driver picks a lane. Sensitivity changes how quickly we reach it,
+// never the lane's position relative to the pickups.
+priv fn assisted_angle(s: [f64], direction: f64, curve: f64, ahead: f64, lock: f64, gain: f64) -> f64 {
+    let speed = s[3]
+    let bend = 0.55 * curve + 0.45 * ahead
+    let yaw = bend * speed
+    // Weight heading more than tire slip so correction starts before a slide.
+    let across = speed * s[2] + 0.24 * s[4]
+    let room = 2.7 - direction * (s[1] + across * 0.17)
+    // Reserve grip for braking and cornering during a lane change.
+    let load = std.f64.abs(yaw) * speed + 10.0 * s[13]
+    let rate = std.f64.min(std.f64.clamp(7.0 - 0.24 * load, 3.0, 7.0) * gain, speed * 0.42)
+    let desired = if direction == 0.0 {
+        std.f64.clamp(s[1], -2.85, 2.85) - s[1]
+    } else {
+        direction * std.f64.clamp(room * 3.1 * gain, -rate, rate)
+    }
+    let follow = bend * (BASE + speed * speed * 0.0028)
+    let correct = (desired - across) * 0.03 - (s[5] - yaw) * (0.13 + 0.12 * s[13])
+    std.f64.clamp(follow + correct, -lock, lock)
+}
+
+// Keyboard and touch use identical recorded inputs.
 @export("driver")
 pub fn driver(mut s: [f64], keys: u16, curve: f64, grade: f64, bank: f64, ahead: f64, limit: f64) {
     if s.len() != 16 { return }
@@ -83,44 +104,50 @@ pub fn driver(mut s: [f64], keys: u16, curve: f64, grade: f64, bank: f64, ahead:
     let hand: f64 = if keys & 16 != 0 { 1.0 } else { 0.0 }
     let speed = s[3]
     let lock = 0.43 / (1.0 + 0.0036 * speed * speed)
-    let angle = (right - left) * lock
-    if keys & 32 != 0 && hand == 0.0 {
-        let ceiling = if nitro && limit >= 63.0 { 78.0 } else { limit }
+    // The upper four input bits store quarter steps. Legacy inputs use 1x.
+    let units = keys >> 12
+    let gain = if units == 0 { 1.0 } else { std.u16.to_f64(units) * 0.25 }
+    let angle = (right - left) * std.f64.min(0.53, lock * gain)
+    let assisted = keys & 32 != 0 && hand == 0.0
+    let lane_change = assisted && right != left
+    if assisted {
+        let top: f64 = if nitro { 78.0 } else { 64.0 }
+        let ceiling = std.f64.min(top, limit * 0.90)
         let slow = std.f64.clamp((speed - ceiling) * 0.38, 0.0, 0.9)
         brake = std.f64.max(brake, slow)
         gas *= 1.0 - slow
-        if right == left {
-            let error = s[2] + 0.25 * s[4] / std.f64.max(10.0, speed)
-            let settle = -error * 0.82 - (s[5] - ahead * speed) * 0.121
-            angle = std.f64.clamp(settle, -lock, lock)
-        } else {
-            let direction = right - left
-            let across = (speed * s[2] + s[4]) * direction
-            let target = (4.8 - across) * 0.026 - (s[5] - ahead * speed) * direction * 0.11
-            angle = direction * std.f64.clamp(target + direction * ahead * 2.7, -lock, lock)
-            // Leave front tire grip for steering even with the accelerator held.
-            gas *= 1.0 - 0.35 * std.f64.clamp(speed / 23.0, 0.0, 1.0)
-        }
+        angle = assisted_angle(s, right - left, curve, ahead, lock, gain)
+        // Leave front tire grip for the initial turn, even at full throttle.
+        gas *= 1.0 - 0.35 * std.f64.clamp(std.f64.abs(angle - curve * BASE) * 17.0, 0.0, 1.0)
     }
     // The lightweight bike turns in sooner and pulls harder out of slow corners.
     let response: f64 = if bike { 20.0 } else { 14.0 }
-    advance(mut s, gas, brake, angle, response, hand, curve, grade, bank)
+    let turn_in = if assisted && !lane_change { response } else { response * gain }
+    advance(mut s, gas, brake, angle, turn_in, hand, curve, grade, bank, lane_change)
     if bike && brake == 0.0 && hand == 0.0 {
         s[3] += bike_pull(speed, gas)
     }
-    if nitro && brake == 0.0 { boost(mut s) }
+    if nitro && brake == 0.0 {
+        // A hard launch unloads the front tires. Feed the boost back in on exit.
+        let load = if assisted { std.f64.abs(curve) * speed * speed } else { 0.0 }
+        apply_thrust(mut s, std.f64.clamp(1.3 - load * 0.16, 0.15, 1.0))
+    }
 }
 
 // Continuous AI steering and keyboard controls use the same nitro impulse.
 @export("boost")
 pub fn boost(mut s: [f64]) {
     if s.len() != 16 { return }
-    let thrust = 9.2 * std.f64.clamp((80.0 - s[3]) / 18.0, 0.0, 1.0)
+    apply_thrust(mut s, 1.0)
+}
+
+priv fn apply_thrust(mut s: [f64], amount: f64) {
+    let thrust = 9.2 * amount * std.f64.clamp((80.0 - s[3]) / 18.0, 0.0, 1.0)
     s[3] += thrust * DT
     s[7] += thrust * DT * 9.0
 }
 
-priv fn advance(mut s: [f64], throttle: f64, brake: f64, angle: f64, response: f64, hand: f64, curve: f64, grade: f64, bank: f64) {
+priv fn advance(mut s: [f64], throttle: f64, brake: f64, angle: f64, response: f64, hand: f64, curve: f64, grade: f64, bank: f64, lane_change: bool) {
     let u = s[3]
     let v = s[4]
     let yaw = s[5]
@@ -158,8 +185,11 @@ priv fn advance(mut s: [f64], throttle: f64, brake: f64, angle: f64, response: f
     let speed = std.f64.max(3.5, u)
     let front_slip = delta - std.f64.atan((v + FRONT * yaw) / speed)
     let rear_slip = std.f64.atan((REAR * yaw - v) / speed)
-    let fy = corner(front_slip, f, fx) + fx * delta
-    let ry = corner(rear_slip * 1.11, r, rx)
+    // Give every assisted lane change the same lateral grip. Longitudinal
+    // forces and braking stay independent of the sensitivity setting.
+    let assist_grip = if lane_change && !gravel { 2.35 } else { 1.0 }
+    let fy = corner(front_slip, f * assist_grip, fx) + fx * delta
+    let ry = corner(rear_slip * 1.11, r * assist_grip, rx)
     let ax = (fx + rx - drag - fy * delta) / MASS - 9.81 * grade
     let ay = (fy + ry) / MASS + 9.81 * bank
     s[3] = std.f64.clamp(u + (ax + yaw * v) * DT, 0.0, 88.0)
@@ -168,6 +198,10 @@ priv fn advance(mut s: [f64], throttle: f64, brake: f64, angle: f64, response: f
     let slow_yaw = u * delta / BASE
     s[4] = blend * (v + (ay - yaw * u) * DT) + (1.0 - blend) * REAR * slow_yaw
     s[5] = blend * (yaw + ((fy * FRONT - ry * REAR) / 2240.0 - 1.05 * yaw + 0.21 * v * (1.0 - hand)) * DT) + (1.0 - blend) * slow_yaw
+    if lane_change {
+        // Dampen yaw relative to the bend, especially on a quick reversal under braking.
+        s[5] += (v * 0.85 - (yaw - curve * u) * 3.8) * blend * DT
+    }
     s[7] += ((if s[3] > 0.0 { ax } else { 0.0 }) - s[7]) * DT * 9.0
     s[8] += (ay - s[8]) * DT * 8.0
     s[9] = std.f64.max(std.f64.abs(front_slip), std.f64.abs(rear_slip)) * blend

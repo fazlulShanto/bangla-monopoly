@@ -157,6 +157,59 @@
 .race-assist b {
   border-bottom: 1px solid currentColor;
 }
+.race-sensitivity {
+  display: grid;
+  grid-template-columns: auto 1fr 3.6em;
+  align-items: center;
+  gap: 12px;
+  width: min(405px, 90vw);
+  margin-top: 12px;
+  pointer-events: auto;
+  font-size: 14px;
+  font-weight: 750;
+  text-shadow: 0 1px 5px #060d1c;
+}
+.race-sensitivity label {
+  margin: 0;
+}
+.race-sensitivity output {
+  padding: 3px 0;
+  border-radius: 5px;
+  background: #0b1220dc;
+  text-align: center;
+  color: var(--sun);
+}
+.race-sensitivity input[type='range'] {
+  width: 100%;
+  height: 40px;
+  min-width: 0;
+  padding: 0;
+  margin: 0;
+  background: none;
+  border: none;
+  accent-color: var(--sun);
+  cursor: pointer;
+  touch-action: none;
+}
+.race-sensitivity + .race-options {
+  margin-top: 14px;
+}
+@media (max-height: 530px), (max-width: 650px) {
+  .race-sensitivity {
+    margin-top: 4px;
+    font-size: 13px;
+    gap: 8px;
+  }
+  .race-sensitivity + .race-options {
+    margin-top: 4px;
+  }
+}
+@media (max-width: 650px) and (orientation: portrait) {
+  .race[data-mode='intro'] .race-sensitivity {
+    position: fixed;
+    bottom: calc(12% + 70px);
+  }
+}
 .drive-keys {
   position: fixed;
   display: flex;
@@ -1056,7 +1109,7 @@
   }
   .race-note,
   .race-power-note {
-    font-size: 16px;
+    font-size: 13px;
   }
 }
 @media (max-width: 580px) and (orientation: landscape) {

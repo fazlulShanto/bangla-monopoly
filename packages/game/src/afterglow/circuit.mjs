@@ -139,12 +139,14 @@ function buildCircuit(id) {
     }
   }
   // Propagate each bend's grip-limited velocity backwards with braking room.
-  for (const p of samples) p.limit = Math.min(64, Math.sqrt(8.8 / (Math.abs(p.k) + 0.00005)))
+  for (const p of samples) p.approach = Math.sqrt(8.8 / (Math.abs(p.k) + 0.00005))
   for (let i = 2 * count - 1; i >= 0; i--) {
     const p = samples[i % count],
       next = samples[(i + 1) % count]
-    p.limit = Math.min(p.limit, Math.sqrt(next.limit ** 2 + (14 * length) / count))
+    p.approach = Math.min(p.approach, Math.sqrt(next.approach ** 2 + (14 * length) / count))
   }
+  // Keep the uncapped speed for nitro so assist can brake before a fast entry.
+  for (const p of samples) p.limit = Math.min(p.approach, 64)
 
   return { length, wrap, sample, road }
 }

@@ -22,6 +22,34 @@ test "steering builds yaw and lateral acceleration" {
     assert s[2] > 0.0 && s[1] > 0.0 && s[8] > 0.0
 }
 
+test "assisted lane change responds to a short press and settles on release" {
+    let s = Vec.filled<f64>(16, 0.0)
+    s[3] = 45.0
+    s[10] = 4.0
+    for _ in 0..60 {
+        driver(mut s, 41, 0.0, 0.0, 0.0, 0.0, 64.0)
+    }
+    let released = s[1]
+    assert released > 0.62 && s[13] == 0.0
+    for _ in 0..180 {
+        driver(mut s, 33, 0.0, 0.0, 0.0, 0.0, 64.0)
+        assert s[1] - released < 1.65
+    }
+    assert s[1] > 1.5 && std.f64.abs(s[2]) < 0.01
+}
+
+test "handbrake overrides assisted steering and corner braking" {
+    let manual = Vec.filled<f64>(16, 0.0)
+    let assisted = Vec.filled<f64>(16, 0.0)
+    manual[3] = 36.0
+    assisted[3] = 36.0
+    for _ in 0..36 {
+        driver(mut manual, 25, 0.01, 0.0, 0.04, 0.01, 25.0)
+        driver(mut assisted, 57, 0.01, 0.0, 0.04, 0.01, 25.0)
+    }
+    assert manual[1] == assisted[1] && manual[3] == assisted[3]
+}
+
 test "glancing impact retains forward motion" {
     let s = Vec.filled<f64>(16, 0.0)
     s[1] = 7.0

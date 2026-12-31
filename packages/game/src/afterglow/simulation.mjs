@@ -1,5 +1,5 @@
 import { circuit, step, laps } from './circuit.mjs'
-import { AI, colors, recover, tickRate } from './constants.mjs'
+import { AI, colors, recover, sensitivityMask, tickRate } from './constants.mjs'
 
 import {
   NITRO,
@@ -179,12 +179,12 @@ export function createRace(bytes, solo = false) {
         api.driver(
           car.ptr,
           16,
-          (keys & 63) | (car.power.burn ? NITRO : 0) | (car.bike ? 2048 : 0),
+          (keys & (63 | sensitivityMask)) | (car.power.burn ? NITRO : 0) | (car.bike ? 2048 : 0),
           track.k,
           track.grade,
           track.bank,
           ahead.k,
-          ahead.limit,
+          ahead.approach,
         )
         continue
       }

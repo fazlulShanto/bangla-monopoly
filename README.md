@@ -112,7 +112,11 @@ The server owns the deck, hands, legal moves, and turn order. Each player receiv
 Open [Afterglow](http://localhost:5173/games/afterglow) in a browser with WebGL 2 and WebAssembly.
 Choose **Cape Sol Circuit**, **Summit Pass**, or **Neon Harbor**. Pick a **GT coupe** or a **Superbike**.
 Choose **Start race** for two laps against five AI drivers. **Watch AI** lets the car drive itself.
-Hold **W** to accelerate and use **A** and **D** to steer. Driving assist slows the car for tight turns.
+**Driving assist** starts on. Hold **W** or **Gas** through bends. Tap **A** or **D** once to select the left or right pickup lane.
+The arrow keys and touch arrows work the same way. Tap the opposite direction to switch back.
+Adjust **Steering sensitivity** from 0.5× to 2× before starting or while paused. Each device remembers its setting.
+Assist brakes for corners and eases nitro until the road straightens.
+For manual steering and braking, turn off **Driving assist** before starting or in the pause menu.
 Use **S** to brake, **Space** for the handbrake, **R** to recover, and **C** to switch cameras.
 Drive through blue nitro bottles and red knockout charges. Each driver starts empty and can carry two of each.
 Press **E** for 2.4 seconds of nitro. Press **F** to knock out the nearest eligible driver up to 55 m ahead.

@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test';
 import { randomBytes } from 'node:crypto';
 import { readFileSync } from 'node:fs';
-import { AI } from '@deshi/game/afterglow/constants.mjs';
+import { AI, sensitivityBits } from '@deshi/game/afterglow/constants.mjs';
 import { createRace } from '@deshi/game/afterglow/simulation.mjs';
 import type { RaceView } from '@deshi/game/afterglow/protocol.ts';
 import { MemoryRoomStore } from '../../store';
@@ -61,13 +61,13 @@ test('private race channels, invitations, driver inputs and host transfer throug
     const drive = { op: 'drive', code, round: grid.round, cursor: 0, inputs: [[1, 0, 37]] };
     expect((await send(guest, { ...drive, done: true })).status).toBe(400);
     expect((await send(guest, { ...drive, inputs: [[1, 0, 37], [4, 1, 41]] })).status).toBe(400);
-    for (const keys of [128 | 256, 1024, 2048]) {
+    for (const keys of [128 | 256, 1024, 2048, 4096, 9 << 12, (2 << 12) | 2048]) {
       expect((await send(guest, { ...drive, inputs: [[1, 0, keys]] })).status).toBe(400);
     }
     expect((await ok(guest, drive)).start).toBe(grid.start);
     expect((await ok(guest, drive)).cursor).toBe(1);
     expect((await ok(host, { ...drive, inputs: [] })).events).toEqual([[0, 1, 37, 1]]);
-    const powers = 33 | 256 | 512;
+    const powers = 33 | 256 | 512 | sensitivityBits(2);
     const item = await ok(guest, { ...drive, cursor: 1, inputs: [[2, 0, powers]] });
     expect(item.events).toEqual([[0, 1, powers, 2]]);
     await ok(host, { op: 'leave', code });

@@ -5,7 +5,7 @@ import { sample, length, step, courses, vehicles, showCircuit } from '@deshi/gam
 import { renderRace } from './render.mjs'
 import { motor } from './audio.mjs'
 import { timeline } from './timeline.mjs'
-import { AI, recover, tickAt } from '@deshi/game/afterglow/constants.mjs'
+import { AI, recover, sensitivityBits, tickAt } from '@deshi/game/afterglow/constants.mjs'
 import { lobby, multiplayerMenu, ranking } from './lobby.mjs'
 import { icon } from './icons.mjs'
 import wasmUrl from '@deshi/game/afterglow/afterglow.wasm?url'
@@ -130,6 +130,9 @@ export async function launchRace(app, exit, sound) {
     simTime = 0,
     steps = 0,
     assist = localStorage.getItem('afterglow.assist') !== 'off'
+  const savedGain = Number(localStorage.getItem('afterglow.sensitivity'))
+  let sensitivity = sensitivityBits(savedGain) ? savedGain : 1
+  let lane = 0
   let throttle = 0,
     messageUntil = 0,
     displayAt = 0
@@ -175,7 +178,20 @@ export async function launchRace(app, exit, sound) {
       'assist',
       'Driving assist <b>' + (assist ? 'On' : 'Off') + '</b>',
       'race-assist',
-      'Corner braking and steering stability',
+      'Driving assist ' + (assist ? 'on' : 'off') + ' · Steer and brake through bends automatically',
+    )
+  }
+  function steeringSetting() {
+    return (
+      '<div class="race-sensitivity"><label for="steering-gain">Steering sensitivity</label>' +
+      '<input type="range" id="steering-gain" min="0.5" max="2" step="0.25" value="' +
+      sensitivity +
+      '" aria-valuetext="' +
+      sensitivity +
+      '×">' +
+      '<output for="steering-gain">' +
+      sensitivity +
+      '×</output></div>'
     )
   }
   function intro() {
@@ -189,6 +205,7 @@ export async function launchRace(app, exit, sound) {
       ((length * 2) / 1000).toFixed(2) +
       ' km &nbsp; / &nbsp; 6 drivers</div>' +
       (record ? '<div class="record">Best race &nbsp; ' + stopwatch(record) + '</div>' : '') +
+      steeringSetting() +
       '<div class="race-options">' +
       button('start', 'Start race' + icon('arrow'), 'ignite') +
       button('multi', icon('users') + 'Multiplayer', 'neutral') +
@@ -282,14 +299,18 @@ export async function launchRace(app, exit, sound) {
     }
     powerHud($, player, race.cars)
     const note = $('.race-note')
-    if (now >= messageUntil) {
-      const limit = sample(s[0] + s[3] * 0.28).limit
-      note.textContent =
-        !automatic && !player.power.notice && !player.power.shield && s[3] > limit + 2
-          ? assist
-            ? 'Brake assist'
-            : 'Brake'
-          : ''
+    if (phase === 'count' && assist && !automatic) {
+      note.textContent = matchMedia('(pointer: coarse)').matches
+        ? 'Hold Gas · Tap ← / → to switch lanes'
+        : 'Hold W · Tap A / D to switch lanes'
+    } else if (now >= messageUntil) {
+      let hint = ''
+      if (!automatic && !player.power.notice && !player.power.shield && !player.power.stun) {
+        if (assist) {
+          if (s[13] > 0.2 && !pressed('ArrowDown', 'KeyS')) hint = 'Brake assist'
+        } else if (s[3] > sample(s[0] + s[3] * 0.28).limit + 2) hint = 'Brake'
+      }
+      note.textContent = hint
     }
   }
   function start(auto, room) {
@@ -313,6 +334,7 @@ export async function launchRace(app, exit, sound) {
       (online.link
         ? '<h1>Race menu</h1><p class="race-course">The race continues with AI driving your car.</p>'
         : '<h1>Paused</h1>') +
+      (automatic ? '' : steeringSetting()) +
       '<div class="race-options">' +
       button('resume', 'Resume' + icon('play'), 'ignite') +
       (online.link
@@ -365,6 +387,7 @@ export async function launchRace(app, exit, sound) {
     exit()
   }
   function clearKeys() {
+    lane = 0
     queued = 0
     recovering = false
     held.clear()
@@ -391,6 +414,7 @@ export async function launchRace(app, exit, sound) {
       return online.request(key === 'launch' ? 'start' : key)
     }
     if (key === 'assist') {
+      lane = 0
       assist = !assist
       localStorage.setItem('afterglow.assist', assist ? 'on' : 'off')
       $('.race-assist').outerHTML = assistButton()
@@ -417,8 +441,18 @@ export async function launchRace(app, exit, sound) {
     if (key === 'cam') cam = (cam + 1) % cameras.length
     if ((key === 'nitro' || key === 'pulse') && phase === 'running' && !automatic)
       queued |= key === 'nitro' ? NITRO : PULSE
-    if (key === 'recover' && phase === 'running' && !automatic) recovering = true
+    if (key === 'recover' && phase === 'running' && !automatic) {
+      lane = 0
+      recovering = true
+    }
   }
+  listen(root, 'input', (e) => {
+    if (e.target.id !== 'steering-gain') return
+    sensitivity = e.target.valueAsNumber
+    $('.race-sensitivity output').textContent = sensitivity + '×'
+    e.target.setAttribute('aria-valuetext', sensitivity + '×')
+    localStorage.setItem('afterglow.sensitivity', String(sensitivity))
+  })
   listen(root, 'change', (e) => {
     if (e.target.id === 'course' || e.target.id === 'vehicle') {
       const map = $('#course').value,
@@ -443,6 +477,15 @@ export async function launchRace(app, exit, sound) {
       action(b.dataset.race)
     }
   })
+  // Remember the press even when both down and up happen between two frames.
+  // Sending the selected side as a held key keeps replay and the server in sync.
+  function pickLane(key) {
+    if (!assist || automatic || (phase !== 'count' && phase !== 'running')) return
+    if (key === 'Space') lane = 0
+    if (held.has('Space')) return
+    if (key === 'KeyA' || key === 'ArrowLeft') lane = 4
+    if (key === 'KeyD' || key === 'ArrowRight') lane = 8
+  }
   listen(root, 'pointerdown', (e) => {
     // A second finger does not reliably produce a click while Gas is held.
     const pickup = e.target.closest('.inventory button')
@@ -457,6 +500,7 @@ export async function launchRace(app, exit, sound) {
     b.setPointerCapture(e.pointerId)
     b.classList.add('pressed')
     touches.set(e.pointerId, b.dataset.pad)
+    pickLane(b.dataset.pad)
   })
   listen(root, 'lostpointercapture', (e) => {
     touches.delete(e.pointerId)
@@ -464,6 +508,7 @@ export async function launchRace(app, exit, sound) {
   })
   listen(window, 'keydown', (e) => {
     if (e.metaKey || e.ctrlKey || e.altKey || e.target.closest?.('select')) return
+    if (e.target.id === 'steering-gain' && e.code.startsWith('Arrow')) return
     if (phase === 'multiplayer' || phase === 'lobby') {
       if (e.code === 'Escape') action(phase === 'lobby' ? 'leave' : 'back')
       if (e.code === 'Enter' && phase === 'multiplayer' && e.target.matches('input'))
@@ -474,6 +519,7 @@ export async function launchRace(app, exit, sound) {
       if (e.code === 'Space' && e.target.closest('button')) return
       e.preventDefault()
       held.add(e.code)
+      if (!e.repeat) pickLane(e.code)
     }
     if (e.repeat) return
     if (e.code === 'Enter' && !e.target.closest('button')) {
@@ -512,12 +558,17 @@ export async function launchRace(app, exit, sound) {
   function controls() {
     if (automatic) return null
     throttle = Number(pressed('ArrowUp', 'KeyW'))
+    const handbrake = held.has('Space')
+    const steering =
+      assist && !handbrake
+        ? lane
+        : (pressed('ArrowLeft', 'KeyA') ? 4 : 0) | (pressed('ArrowRight', 'KeyD') ? 8 : 0)
     const mask =
       throttle |
       (pressed('ArrowDown', 'KeyS') ? 2 : 0) |
-      (pressed('ArrowLeft', 'KeyA') ? 4 : 0) |
-      (pressed('ArrowRight', 'KeyD') ? 8 : 0) |
-      (pressed('Space') ? 16 : 0) |
+      steering |
+      sensitivityBits(sensitivity) |
+      (handbrake ? 16 : 0) |
       (assist ? 32 : 0) |
       (recovering ? recover : 0) |
       queued

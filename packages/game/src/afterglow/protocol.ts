@@ -1,13 +1,12 @@
 import { z } from 'zod';
-import { AI } from './constants.mjs';
-import { NITRO, PULSE } from './powers.mjs';
+import { validControls } from './constants.mjs';
 
 const name = z.string().trim().min(1, 'Enter a driver name.').max(20);
 const code = z.string().regex(/^[A-HJ-NP-Z2-9]{6}$/, 'Enter the six-character invite code.');
 const count = z.number().int().nonnegative();
 const course = z.enum(['coast', 'summit', 'harbor']);
 const vehicle = z.enum(['gt', 'bike']);
-const controls = count.max(127 | NITRO | PULSE).refine(keys => keys === AI || !(keys & AI));
+const controls = count.refine(validControls);
 const update = { code, round: count, cursor: count };
 export const raceCommandSchema = z.discriminatedUnion('op', [
   z.strictObject({ op: z.literal('create'), name, course: course.optional(), vehicle: vehicle.optional() }),
