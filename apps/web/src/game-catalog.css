@@ -33,6 +33,11 @@
 .game-card--breaker .game-card-meta { color: #b7a6d1; }
 .game-card--breaker .game-card-content p { color: #c4bad6; }
 .game-card--breaker .game-card-action { color: #68f4ff; }
+.game-card--skybreak { border-color: #4e4767; background: #201d36; }
+.game-card--skybreak:hover { border-color: #d0fc43; }
+.game-card-art-skybreak > span { color: #e3f69e; background: #111022; }
+.game-card--skybreak .game-card-action { color: #d0fc43; }
+.game-card--skybreak .game-card-meta { color: #d8d2ea; }
 .game-card--afterglow { border-color: #654538; background: #29212a; }
 .game-card--afterglow:hover { border-color: #ffc36c; }
 .game-card-art-afterglow > span { color: #ffe0ad; background: #2b1e20; }
@@ -53,7 +58,7 @@
   .catalog-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (min-width: 1130px) {
-  .catalog-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 18px; }
+  .catalog-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; }
   .game-card-art { height: 189px; }
   .game-card-art-uno .uno-showcase { height: 190px; }
   .game-card-content { padding: 18px; }

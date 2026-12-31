@@ -1,3 +1,6 @@
+import { readFileSync } from 'node:fs';
+import { skyCommand } from '@deshi/game/skybreak/protocol.ts';
+import { SkyError, SkyRooms } from './games/skybreak/rooms';
 import { readFile, stat } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { dirname, extname, resolve, sep } from 'node:path';
@@ -11,6 +14,7 @@ import { breakerInputSchema, createSchema, joinSchema, resumeSchema, roomCommand
 import { configuredRealtime, type RealtimeGateway } from './realtime';
 import { MemoryRoomStore, MongoRoomStore, type RoomStore } from './store';
 
+const skyModule = new WebAssembly.Module(new Uint8Array(readFileSync(new URL('../../../packages/game/src/skybreak/skybreak.wasm', import.meta.url))));
 const DEFAULT_DIST = resolve(dirname(fileURLToPath(import.meta.url)), '../../web/dist');
 const CONTENT_TYPES: Record<string, string> = {
   '.wasm': 'application/wasm', '.hdr': 'application/octet-stream',
@@ -61,6 +65,9 @@ export async function createApp(options: { store: RoomStore; realtime?: Realtime
   const dist = resolve(options.webDist ?? DEFAULT_DIST);
   const realtime = options.realtime ?? configuredRealtime();
   const races = new RaceRooms(realtime);
+  const sky = new SkyRooms(skyModule, (channel, revision) => {
+    void realtime.publish([channel], { event: 'room:updated', data: { revision } }).catch(() => {});
+  });
   const rooms = new RoomService(options.store, realtime, options.botDelay);
   const rates = new Map<string, { count: number; start: number }>();
   function consume(request: Request, address: string, lane: 'entry' | 'command' | 'breaker' | 'race'): boolean {
@@ -91,6 +98,14 @@ export async function createApp(options: { store: RoomStore; realtime?: Realtime
           if (request.method !== 'POST') return json({ ok: false, code: 'NOT_FOUND', message: 'Endpoint not found.' } satisfies Failure, 404);
           const length = Number(request.headers.get('content-length') ?? 0);
           if (length > 16_384) return json(invalidInput('The request is too large.'), 413);
+          if (url.pathname === '/api/skybreak') {
+            const cmd = await body(request, skyCommand);
+            const lane = cmd.op === 'create' || cmd.op === 'join' ? 'entry' : 'race';
+            if (!consume(request, currentServer.requestIP(request)?.address ?? 'unknown', lane)) {
+              return reply({ ok: false, code: 'RATE_LIMIT', message: 'A little too fast. Try again in a moment.' } satisfies Failure);
+            }
+            return json({ room: sky.handle(credentials(request).resumeToken, cmd) });
+          }
           if (url.pathname === '/api/afterglow') {
             const cmd = await body(request, raceCommandSchema);
             const lane = cmd.op === 'create' || cmd.op === 'join' ? 'entry' : 'race';
@@ -114,7 +129,8 @@ export async function createApp(options: { store: RoomStore; realtime?: Realtime
               if (!request.headers.get('content-type')?.startsWith('application/x-www-form-urlencoded')) return json(invalidInput('Send a Pusher authorization form.'), 400);
               const parsed = authFormSchema.safeParse(Object.fromEntries(new URLSearchParams(await request.text())));
               if (!parsed.success) return json(invalidInput('Invalid Pusher authorization form.'), 400);
-              if (races.authorize(credentials(request).resumeToken, parsed.data.channel_name)) {
+              const token = credentials(request).resumeToken;
+              if (races.authorize(token, parsed.data.channel_name) || sky.authorize(token, parsed.data.channel_name)) {
                 return json(realtime.authorize(parsed.data.socket_id, parsed.data.channel_name));
               }
               const session = await rooms.authorize(credentials(request));
@@ -139,12 +155,12 @@ export async function createApp(options: { store: RoomStore; realtime?: Realtime
         try { content = await readFile(file); } catch { return new Response('Build the web app with bun run build.', { status: 404, headers: SECURITY_HEADERS }); }
         const extension = extname(file);
         const headers = { ...SECURITY_HEADERS };
-        if (extension === '.html' && pathname.replace(/\/+$/, '') === '/games/afterglow') {
+        if (extension === '.html' && ['/games/afterglow', '/games/skybreak'].includes(pathname.replace(/\/+$/, ''))) {
           headers['Content-Security-Policy'] = headers['Content-Security-Policy'].replace("script-src 'self'", "script-src 'self' 'wasm-unsafe-eval'");
         }
         return new Response(request.method === 'HEAD' ? null : new Uint8Array(content), { headers: { ...headers, 'Content-Type': CONTENT_TYPES[extension] ?? 'application/octet-stream', 'Content-Length': String(content.length), 'Cache-Control': extension === '.html' ? 'no-cache' : pathname.startsWith('/assets/') ? 'public, max-age=31536000, immutable' : 'public, max-age=3600' } });
       } catch (error) {
-        if (error instanceof RaceError) return json({ error: error.message }, 400);
+        if (error instanceof RaceError || error instanceof SkyError) return json({ error: error.message }, 400);
         if (error instanceof InputError) return reply(invalidInput(error.message));
         console.error(JSON.stringify({ event: 'http_request_failed', error: error instanceof Error ? error.name : 'UnknownError' }));
         return json({ ok: false, code: 'STORAGE_UNAVAILABLE', message: 'The request could not be completed. Try again.' } satisfies Failure, 503);
@@ -152,7 +168,7 @@ export async function createApp(options: { store: RoomStore; realtime?: Realtime
     },
   });
   let closed = false;
-  return { port: server.port, rooms, async close(): Promise<void> { if (closed) return; closed = true; await server.stop(); races.close(); await rooms.close(); await options.store.close(); } };
+  return { port: server.port, rooms, async close(): Promise<void> { if (closed) return; closed = true; await server.stop(); races.close(); sky.close(); await rooms.close(); await options.store.close(); } };
 }
 
 export async function configuredStore(): Promise<RoomStore> {

@@ -1,3 +1,7 @@
+export function isSkybreakPage(location: Pick<Location, 'pathname'>): boolean {
+  return location.pathname.replace(/\/+$/, '') === '/games/skybreak';
+}
+
 export function isAfterglowPage(location: Pick<Location, 'pathname'>): boolean {
   return location.pathname.replace(/\/+$/, '') === '/games/afterglow';
 }

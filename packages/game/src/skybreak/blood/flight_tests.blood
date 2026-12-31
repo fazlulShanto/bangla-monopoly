@@ -1,0 +1,35 @@
+namespace skybreak
+
+test "launch, boost, draft, airbrake and rail" {
+    let s = Vec.filled<f64>(12, 0.0)
+    for _ in 0..240 {
+        fly(mut s, 1, 0.0, 0.0, 1.0, 0, 1.0)
+    }
+    assert s[2] > 120.0 && s[4] > 50.0
+    for _ in 0..60 {
+        fly(mut s, 65, 0.0, 0.0, 0.0, 0, 1.0)
+    }
+    assert s[2] > 160.0 && s[4] < 30.0
+    for _ in 0..50 {
+        fly(mut s, 17, -1.0, 0.0, 0.0, 0, 1.0)
+    }
+    assert s[1] >= -10.5 && s[1] < -9.0 && s[10] > 0.0
+}
+
+test "pulse needs a lock and a barrier absorbs damage" {
+    let s = Vec.filled<f64>(12, 0.0)
+    s[2] = 120.0
+    pickup(mut s, 1)
+    pickup(mut s, 3)
+    assert fire(mut s, 0) == 0 && s[8] == 1.0
+    assert fire(mut s, 1) == 1 && s[8] == 0.0
+    strike(mut s)
+    assert s[2] < 70.0 && s[7] > 0.0
+    let other = Vec.filled<f64>(12, 0.0)
+    pickup(mut other, 2)
+    assert fire(mut other, 0) == 0 && other[6] > 0.0
+    strike(mut other)
+    assert other[7] == 0.0
+    bump(mut s, mut other, 1.0)
+    assert other[1] - s[1] == 4.0
+}

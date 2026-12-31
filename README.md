@@ -1,6 +1,6 @@
 # Deshi Tycoon
 
-Choose Deshi Tycoon, UNO, Brick Breaker, or Afterglow for game night. Create a private room and share its link. Deshi Tycoon and UNO support two to six players, including bots. Brick Breaker supports solo play and races for up to three people. Afterglow is a 3D race for one to six drivers.
+Choose Deshi Tycoon, UNO, Brick Breaker, Afterglow, or Skybreak for game night. Create a private room and share its link. Deshi Tycoon and UNO support two to six players, including bots. Brick Breaker supports solo play and races for up to three people. Afterglow is a 3D race for one to six drivers.
 
 The forty-space board uses Bangladesh cities, airports, and landmarks. Mymensingh is the first property after Go. Dhaka is the most expensive property at ৳450, followed by Chittagong at ৳400 and Cox's Bazar at ৳350. Kuakata Sea Beach is the vacation square. Game money uses taka.
 
@@ -15,7 +15,7 @@ docker compose up -d soketi
 bun run dev
 ```
 
-Open [the game catalogue](http://localhost:5173) and choose [Deshi Tycoon](http://localhost:5173/games/deshi-tycoon), [UNO](http://localhost:5173/games/uno), [Brick Breaker](http://localhost:5173/games/brick-breaker), or [Afterglow](http://localhost:5173/games/afterglow). Room invite links open the correct game's lobby directly. The frontend runs directly under Vite on port 5173. Bun handles the game API on port 3001. Soketi runs in Docker on port 6001. Vite forwards API requests to Bun and Pusher WebSocket connections to Soketi.
+Open [the game catalogue](http://localhost:5173) and choose [Deshi Tycoon](http://localhost:5173/games/deshi-tycoon), [UNO](http://localhost:5173/games/uno), [Brick Breaker](http://localhost:5173/games/brick-breaker), [Afterglow](http://localhost:5173/games/afterglow), or [Skybreak](http://localhost:5173/games/skybreak). Room invite links open the correct game's lobby directly. The frontend runs directly under Vite on port 5173. Bun handles the game API on port 3001. Soketi runs in Docker on port 6001. Vite forwards API requests to Bun and Pusher WebSocket connections to Soketi.
 
 `bun run setup` generates missing Soketi app credentials in `.env`. It preserves existing settings and does not print the generated values.
 
@@ -106,6 +106,42 @@ Each player receives seven cards from a 108-card deck. The first discard is a nu
 - With two cards left, turn on **Say UNO** before playing. If you forget, call **UNO!** before another player catches you. A catch adds two cards. The catch window closes at the next valid play, draw, pass, or resignation.
 
 The server owns the deck, hands, legal moves, and turn order. Each player receives only their own cards; opponents see card counts and card backs. UNO shares the existing authenticated HTTP API, Soketi updates, and MongoDB storage. Each game keeps a separate browser session credential, so switching games preserves its seat.
+
+## Skybreak
+
+Open [Skybreak](http://localhost:5173/games/skybreak) in a browser with WebGL 2 and WebAssembly.
+Select a ship and a circuit. Choose **Race solo** for five AI pilots or **Multiplayer → Create room** to invite friends.
+Use **Copy invite link** or share the six-character code. Each player chooses a ship. The host selects the circuit and can disable **Fill with AI** for a human-only race.
+Select **Start race** for a shared countdown. Each race lasts three laps.
+
+Auto thrust starts on. Steer with A/D or the arrows. Use W/S for thrust and braking, Q/E for airbrakes,
+Shift for boost, Space to use a pickup, C for camera views, and Esc for the menu. Touch controls appear on phones.
+Fly over blue arrows for speed. Draft behind a rival to recharge. Pink crystals give a pulse, barrier or overdrive.
+The pulse targets the nearest unshielded ship up to 145 m ahead. The barrier lasts four seconds.
+
+Opening the online race menu hands your ship to AI. After a reload, select **Multiplayer → Rejoin** in the same tab.
+AI takes over after 2.5 seconds without updates. Other pilots can reclaim an inactive seat after 30 seconds in the lobby.
+During a race that seat stays with AI. The next human becomes host when the host leaves.
+The race closes 25 seconds after the winner finishes or after three minutes. The host can then return everyone to the lobby.
+
+### Hosting Skybreak
+
+Use the same single Bun instance and Soketi setup described above. No extra port, build tool or environment variable is required.
+The client posts controls to `/api/skybreak`. The server runs the same Blood WebAssembly module at 60 steps per second and returns race snapshots.
+The browser predicts motion between responses. Private Soketi notifications refresh the lobby, with HTTP polling as a fallback.
+Skybreak rooms live in memory, expire after 30 minutes of inactivity and disappear on server restart. Solo records stay in the browser.
+
+The Docker build includes `packages/game/src/skybreak/skybreak.wasm`. To change the flight model, edit the source under
+`packages/game/src/skybreak/blood`, install Blood 0.0.28 and set `BLOOD_WASM_LD` to a compatible wasm-ld if needed.
+Run the following from this repository before rebuilding the app.
+
+```sh
+cd packages/game/src/skybreak/blood
+blood test
+blood check
+blood lint
+blood build skybreak --dev --target wasm32-unknown-unknown --emit cdylib -o ../skybreak.wasm
+```
 
 ## Afterglow
 

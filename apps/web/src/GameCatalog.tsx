@@ -1,4 +1,5 @@
 import { ArrowRight, Dices, UsersRound } from 'lucide-react';
+import skybreakCover from './games/skybreak/cover.svg';
 import afterglowCover from './games/afterglow/cover.png';
 import { UnoShowcase } from './games/uno/UnoCards';
 import { BreakerShowcase } from './games/breaker/BreakerArt';
@@ -32,6 +33,16 @@ const games = [{
   players: '1–3 players',
   genre: 'Arcade race',
   description: 'Smash bricks, catch power-ups, and race your friends through five levels.',
+}, {
+  id: 'skybreak',
+  name: 'Skybreak',
+  href: '/games/skybreak',
+  art: <img src={skybreakCover} alt="" />,
+  isNew: true,
+  edition: 'Anti-gravity league',
+  players: '1–6 players',
+  genre: 'Combat racing',
+  description: 'Pilot a hovercraft above the city. Ride the boost strips and hit rivals with a pulse.',
 }, {
   id: 'afterglow',
   name: 'Afterglow',

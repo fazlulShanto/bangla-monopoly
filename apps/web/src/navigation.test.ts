@@ -1,7 +1,15 @@
 import { describe, expect, test } from 'bun:test';
-import { isAfterglowPage, isBreakerPage, isTycoonPage, isUnoPage } from './navigation';
+import { isSkybreakPage, isAfterglowPage, isBreakerPage, isTycoonPage, isUnoPage } from './navigation';
 
 describe('game navigation', () => {
+  test('Skybreak has its own route for direct launches and invitations', () => {
+    const link = new URL('https://example.test/games/skybreak/?room=ABCDEF');
+    expect(isSkybreakPage(link)).toBe(true);
+    expect(isSkybreakPage(new URL('https://example.test/games/skybreak'))).toBe(true);
+    expect(isAfterglowPage(link) || isTycoonPage(link) || isUnoPage(link) || isBreakerPage(link)).toBe(false);
+    expect(isSkybreakPage(new URL('https://example.test/?room=ABCDEF'))).toBe(false);
+  });
+
   test('Afterglow accepts direct links and race invites without taking over other games', () => {
     const invite = new URL('https://example.test/games/afterglow/?room=ABCDEF');
     expect(isAfterglowPage(invite)).toBe(true);

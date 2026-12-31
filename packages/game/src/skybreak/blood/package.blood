@@ -1,0 +1,6 @@
+Package {
+    name: "skybreak"
+    version: "0.1.0"
+    caps: []
+    ffi: Ffi { symbols: ["fly", "pickup", "fire", "strike", "bump"] }
+}

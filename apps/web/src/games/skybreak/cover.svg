@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 440">
+  <defs>
+    <linearGradient id="sky" x2="0" y2="1"><stop stop-color="#131039"/><stop offset=".6" stop-color="#744eb8"/><stop offset="1" stop-color="#ff8887"/></linearGradient>
+    <linearGradient id="moon" x2=".7" y2="1"><stop stop-color="#ffb4a6"/><stop offset=".6" stop-color="#ff679c"/><stop offset="1" stop-color="#7d3385"/></linearGradient>
+    <linearGradient id="paint" x2="0" y2="1"><stop stop-color="#fbff95"/><stop offset="1" stop-color="#beef2c"/></linearGradient>
+    <pattern id="city" width="116" height="200" patternUnits="userSpaceOnUse">
+      <path fill="#232049" d="M0 65h27V20h47v96h9V4h26v57h7v139H0Z"/>
+      <path fill="none" stroke="#6a65bf" stroke-width="3" stroke-dasharray="3 7" d="M9 77v121M18 78v99M37 26v156M45 38v156M63 33v143M94 13v176"/>
+      <path d="M27 23h47M94 1h14v140" stroke="#d783eb" stroke-width="2" fill="none"/>
+    </pattern>
+    <g id="ship">
+      <path d="M-120 18 15-41 123-28 79 6 137 58 11 43Z" fill="#101329"/>
+      <path d="M-59 4 23-50 129-47 60-23Z" fill="url(#paint)"/>
+      <path d="m10-7 91-63-9 44-20 19Z" fill="#252743"/>
+      <path d="M-168 16-5-32l71 12 16 36-102 12Z" fill="url(#paint)"/>
+      <path d="M-168 16-72 6 15 24l65-11-16 19-94 5Z" fill="#6e9250"/>
+      <path d="m-102 5 70-35 46-3 40 24-40 6Z" fill="#1d2742"/>
+      <path d="m-84 1 53-28 28-2-43 22Z" fill="#59638c"/>
+      <path d="m-64 22 69-4 122 43-97 1Z" fill="url(#paint)"/>
+      <path d="m22 26 55-50 22 4 6 59Z" fill="#242443"/>
+      <path d="M-37 15 44 6l36 12-9 25-41-1Z" fill="#96c62a"/>
+      <path d="M-37 15 46 3l33 14-45 7Z" fill="#efff6f"/>
+      <g stroke="#e4f7ff" stroke-width="3"><path d="m20 9 21 9m-11-10 21 9M41 7l21 9"/></g>
+      <ellipse cx="82" cy="27" rx="15" ry="19" fill="#263257"/>
+      <ellipse cx="85" cy="27" rx="10" ry="13" fill="#fff" stroke="#4ffcff" stroke-width="4"/>
+      <path d="m90 17 215-21v29L90 37Z" fill="#67f7ff" opacity=".65"/>
+      <path d="m86 24 314-33L87 30Z" fill="white"/>
+    </g>
+  </defs>
+  <path fill="url(#sky)" d="M0 0h640v440H0z"/>
+  <circle cx="415" cy="133" r="110" fill="url(#moon)"/>
+  <ellipse cx="415" cy="133" rx="203" ry="21" stroke="#fcd5c9" stroke-width="7" fill="none" opacity=".6" transform="rotate(-15 415 133)"/>
+  <path fill="url(#city)" d="M0 54h140v65h60v28h82v47h236V99h60V40h62v400H0Z"/>
+  <g transform="rotate(-11 320 220)">
+    <path d="M-100 260 700 187v300H-100Z" fill="#292650"/>
+    <path d="M-50 267 700 200" stroke="#ae7bff" stroke-width="16"/>
+    <path d="M-50 267 700 200" stroke="#f799ff" stroke-width="4"/>
+    <path d="M-50 303 700 263M-50 366 700 321" stroke="#ac9efa" stroke-dasharray="60 20" stroke-width="4"/>
+    <path d="M-50 385 700 427" stroke="#54fbff" stroke-width="19"/>
+    <path d="M-50 385 700 427" stroke="#c2ffff" stroke-width="5"/>
+    <use href="#ship" transform="translate(187 188) scale(.48)"/>
+    <use href="#ship" transform="translate(349 274) scale(1.56)"/>
+  </g>
+</svg>
